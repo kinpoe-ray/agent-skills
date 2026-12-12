@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "repository": "skills",
+  "repositoryUrl": "",
+  "deviceProfile": {
+    "path": "config/device-profile.local.json",
+    "example": "config/device-profile.example.json"
+  },
+  "environments": ["personal", "office"],
+  "platforms": ["macos", "windows", "linux"],
+  "skills": []
+}

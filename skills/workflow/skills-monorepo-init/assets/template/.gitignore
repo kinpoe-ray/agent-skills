@@ -1,0 +1,4 @@
+.env
+config/device-profile.local.json
+vendor/
+.DS_Store
