@@ -96,7 +96,7 @@ export function loadConfig(options) {
     }
   }
   if (target && !['local', 'notion', 'both'].includes(target)) throw new Error('目标应为 local、notion 或 both');
-  if (!target) throw new Error('首次使用请选择本地文件夹 / Obsidian、Notion 或双保存。运行 node scripts/cli.mjs setup --target local|notion|both');
+  if (!target) throw new Error('首次使用请选择本地文件夹 / Obsidian、Notion 或双保存。运行 node red-cli setup --target local|notion|both');
   if (options.dir && target === 'notion') throw new Error('指定本地目录时请选择 --target local 或 both');
   if (options.database && target === 'local') throw new Error('指定数据库时请选择 --target notion 或 both');
   const dir = options.dir ?? saved.dir;

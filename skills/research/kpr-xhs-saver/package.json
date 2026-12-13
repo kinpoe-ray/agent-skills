@@ -1,0 +1,7 @@
+{
+  "name": "red-cli",
+  "private": true,
+  "type": "module",
+  "bin": { "red-cli": "./red-cli" },
+  "engines": { "node": ">=22" }
+}

@@ -24,8 +24,8 @@
 ## 3. 检查连接
 
 ```sh
-node scripts/doctor.mjs --offline
-node scripts/doctor.mjs
+node red-cli doctor --offline
+node red-cli doctor
 ```
 
 第一条检查字段，第二条读取数据库结构并向 Cloudinary 发送 ping。首次实际保存才会验证插入页面和上传权限。遇到 401 请核对令牌、密钥及其所属环境，403 请检查权限，Notion 404 请确认数据库链接和连接授权。只想先保存本地时可单独选择 `local`。

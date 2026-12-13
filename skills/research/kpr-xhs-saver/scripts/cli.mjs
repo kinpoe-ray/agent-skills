@@ -2,11 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
-import { home, loadConfig, setup } from './config.mjs';
-import { doctor, options } from './doctor.mjs';
-import { extract, fetchNote, noteId, parseNote } from './note.mjs';
+import { home, loadConfig, localLayout, setup } from './config.mjs';
+import { doctor, options, runDoctor } from './doctor.mjs';
+import { accessBlocked, extract, fetchNote, noteId, parseNote } from './note.mjs';
 import { findLocal, saveLocal } from './markdown.mjs';
 import { findNotion, saveNotion } from './notion.mjs';
+import { authorConflict, inventory, parseJSON, profileId, readManifest, selectNotes } from './manifest.mjs';
+import { failureText, readLinks } from './links.mjs';
+import { profileReader, readProfile } from './xhs-cli.mjs';
+
+const sessionWarning = '使用登录会话自动读取可能导致账号受限或封号。建议只使用你本人不常用的账号，避免使用主账号，风险仍然存在。--user 指目标作者，无法选择登录账号。';
+const offlineOptions = '可用 --file 离线导入清单，或用 --links 匿名核对分享链接。';
 
 function lock() {
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -20,7 +26,73 @@ function lock() {
   return () => fs.unlinkSync(file);
 }
 
-async function batch(config, urls, html) {
+function importFile(file, user) {
+  return readManifest(parseJSON(fs.readFileSync(file === '-' ? 0 : file, 'utf8')), user);
+}
+
+async function profile(args) {
+  const { values } = parseArgs({ args, options: {
+    ...options, user: { type: 'string' }, file: { type: 'string' }, links: { type: 'string' }, out: { type: 'string' },
+    provider: { type: 'string' }, 'max-pages': { type: 'string' }, 'allow-session': { type: 'boolean' }
+  } });
+  if ((values.target && values.target !== 'local') || values.database) throw new Error('盘点只支持本地核对');
+  if (values.out && fs.existsSync(values.out)) throw new Error('输出文件已存在，请另选新文件');
+  const user = values.user === undefined ? undefined : profileId(values.user);
+  let lookup;
+  if (values.target || values.dir) {
+    const config = { ...loadConfig({ ...values, target: 'local' }), completePreview: true };
+    localLayout(config); // Fail before opening a session if the comparison target is invalid.
+    lookup = key => findLocal(config, key);
+  }
+  let result;
+  const { provider } = values;
+  if (values.file && values.links === undefined && provider === undefined && values['max-pages'] === undefined && !values['allow-session']) {
+    result = importFile(values.file, user);
+  } else if (values.links && values.file === undefined && provider === undefined && values['max-pages'] === undefined && !values['allow-session']) {
+    const read = await readLinks(fs.readFileSync(values.links === '-' ? 0 : values.links, 'utf8'), user);
+    // Failed and unread links are reported on their own; counting them as duplicates would hide them.
+    result = { ...readManifest({ notes: read.notes }, user), found: read.count, failures: read.failures, unread: read.unread,
+      repeats: read.count - read.notes.length - read.failures.length - read.unread, reason: 'link_selection' };
+  } else if (['xhs-cli', 'xiaohongshu-cli'].includes(provider) && user && values.file === undefined && values.links === undefined) {
+    console.error(sessionWarning);
+    if (!values['allow-session']) throw new Error(`主页盘点须另行授权使用已有会话（--allow-session），不会自动登录。${offlineOptions}`);
+    if (provider === 'xhs-cli' && values['max-pages'] !== undefined) throw new Error('xhs-cli 只能读取首页，不支持 --max-pages');
+    result = await readProfile(provider, user, Number(values['max-pages'] ?? 10), profileReader(provider, user));
+  } else if (user && provider === undefined && values.links === undefined && values.file === undefined) {
+    throw new Error(`现有主页分页工具需要登录会话，未发起请求。${sessionWarning}${offlineOptions}`);
+  } else {
+    throw new Error('请用 --file <JSON> 离线导入、--links <链接文件或-> 匿名核对分享链接，或明确指定 --provider xhs-cli|xiaohongshu-cli --user <作者 ID 或主页> --allow-session');
+  }
+  const report = inventory(result, lookup);
+  const json = JSON.stringify(report, null, 2) + '\n';
+  if (values.out) {
+    fs.writeFileSync(values.out, json, { flag: 'wx', mode: 0o600 });
+    console.log(`清单 ${report.count} 条，重复 ${report.duplicates} 条（${report.stop_reason}）：${values.out}`);
+    if (result.found) console.log(`识别 ${result.found} 条分享链接，去重后 ${result.found - result.repeats} 条，其中 ${result.failures.length} 条失败${result.unread ? `，${result.unread} 条未读` : ''}`);
+    const counts = report.archive_counts;
+    if (counts) console.log(`本地新增 ${counts.new}，已有 ${counts.existing}，仅预览 ${counts.preview}，作者冲突 ${counts.conflict}`);
+  } else process.stdout.write(json);
+  for (const failure of result.failures ?? []) {
+    console.error(`第 ${failure.index} 条 ${failure.url} 未纳入清单：${failureText[failure.reason] ?? failure.reason}`);
+  }
+  if (result.unread) console.error(`其余 ${result.unread} 条链接未继续读取`);
+  if (result.failures?.some(f => ['login_required', 'verification_required', 'access_limited'].includes(f.reason))) {
+    console.error('本批已停止。red-cli 不会自动登录或使用已有账号。可用 --file 离线导入清单。');
+    if (result.failures.at(-1).reason === 'login_required') console.error(sessionWarning);
+  }
+  if (result.failures?.length || result.unread) {
+    process.exitCode = 1;
+  } else if (!report.complete && (provider || !report.count)) {
+    if (report.stop_reason === 'session_required') {
+      console.error('没有可用的已存会话（session_required），已停止。red-cli 不会自动登录；可改用 --links 分享链接或 --file 离线导入，不能据此判断发布数量。');
+    } else {
+      console.error(`主页未核到末页：${report.stop_reason}，不能据此判断历史发布总量`);
+    }
+    process.exitCode = 1;
+  }
+}
+
+async function batch(config, urls, html, manifest) {
   const destinations = {
     local: { find: findLocal, save: saveLocal },
     notion: { find: findNotion, save: saveNotion }
@@ -28,15 +100,31 @@ async function batch(config, urls, html) {
   const targets = config.target === 'both' ? Object.keys(destinations) : [config.target];
   const totals = Object.fromEntries(targets.map(target => [target, { saved: 0, completed: 0, existing: 0, failed: 0 }]));
   const seen = new Set();
-  for (const [index, url] of urls.entries()) {
-    if (seen.has(noteId(url))) continue;
-    if (index) await delay(2000);
-    const prefix = `[${index + 1}/${urls.length}]`;
-    // Full links can resume from either destination even if the source went offline.
-    let id = noteId(url);
+  const entries = manifest
+    ? [...manifest.entries()].map(([id, { link }]) => ({ id, url: link }))
+    : urls.map(url => ({ id: noteId(url), url }));
+  let requested = false;
+  async function requestNote(url, id) {
+    if (html !== undefined) return parseNote(manifest ? `https://www.xiaohongshu.com/explore/${id}` : url, html);
+    if (requested) await delay(2000);
+    requested = true;
+    return fetchNote(url);
+  }
+  function stopBatch(error, index) {
+    if (!accessBlocked(error)) return false;
+    console.error(`本批已停止，后续 ${entries.length - index - 1} 条未处理。不会自动登录或切换账号。`);
+    if (error.code === 'LOGIN_REQUIRED') console.error(sessionWarning);
+    return true;
+  }
+  items: for (const [index, entry] of entries.entries()) {
+    const { url } = entry;
+    if (seen.has(entry.id)) continue;
+    const prefix = `[${index + 1}/${entries.length}]`;
+    // Full links and manifest rows can resume from either destination even if the source went offline.
+    let { id } = entry;
     let pending;
     function readNote() {
-      pending ??= html === undefined ? fetchNote(url) : Promise.resolve(parseNote(url, html));
+      pending ??= requestNote(url, id);
       return pending;
     }
     if (!id) {
@@ -46,6 +134,7 @@ async function batch(config, urls, html) {
         for (const target of targets) totals[target].failed++;
         console.error(prefix, url.origin + url.pathname, '读取失败', error.message);
         process.exitCode = 1;
+        if (stopBatch(error, index)) break;
         continue;
       }
     }
@@ -55,12 +144,23 @@ async function batch(config, urls, html) {
       try {
         const destination = destinations[target];
         const found = await destination.find(config, id);
+        if (manifest && target === 'local' && authorConflict(found, manifest.get(id)?.expected)) {
+          // Local comes first for dual saves: stop before contacting Notion for this item.
+          for (const name of targets) totals[name].failed++;
+          console.error(prefix, id, '本地原预览或笔记的作者 ID 无法确认或与清单不符，已暂停该条保存');
+          process.exitCode = 1;
+          break;
+        }
         if (found && !found.preview) {
           totals[target].existing++;
           console.log(prefix, target, 'existing', found.location);
           continue;
         }
         const note = await readNote();
+        if (manifest) {
+          if (!note.verifiedId || note.id !== id) throw new Error('网页未确认清单中的笔记 ID');
+          if (!note.authorId || note.authorId !== manifest.get(id)?.expected) throw new Error('网页作者 ID 缺失或与清单不符');
+        }
         if (note.preview && config.completePreview) throw new Error('仍只有网页预览，请提供完整分享链接或网页');
         if (note.preview) console.warn(prefix, id, target, '仅获得网页预览，取得完整内容后用 --complete-preview 补全');
         const result = await destination.save(config, note, found);
@@ -70,6 +170,7 @@ async function batch(config, urls, html) {
         totals[target].failed++;
         console.error(prefix, id, target, '失败', error.message);
         process.exitCode = 1;
+        if (stopBatch(error, index)) break items;
       }
     }
   }
@@ -90,10 +191,19 @@ async function main() {
     await doctor(config, true);
     return;
   }
+  if (command === 'profile') return profile(args);
+  if (command === 'doctor') return runDoctor(args);
   if (command !== 'save') {
-    console.log(`node scripts/cli.mjs setup --target local|notion|both [--dir <目录>] [--database <数据库链接或ID>]
-node scripts/cli.mjs save [--file <文案文件> | <分享文案>] [--dry-run] [--complete-preview] [--html <网页文件>] [--target local|notion|both] [--dir <目录>]
-node scripts/doctor.mjs [--offline]
+    console.log(`red-cli · KPR 小红书盘点与归档（无需安装：在技能目录执行 node red-cli <命令>）
+red-cli setup --target local|notion|both [--dir <目录>] [--database <数据库链接或ID>]
+red-cli profile --file <JSON或-> [--user <作者ID或主页>] [--out <新文件>] [--target local] [--dir <目录>]
+red-cli profile --links <分享文案文件或-> [--user <作者ID或主页>] [--out <新文件>] [--target local] [--dir <目录>]
+red-cli profile --provider xhs-cli|xiaohongshu-cli --user <作者ID或主页> --allow-session [--out <新文件>] [--target local]
+  --links 只匿名读取你提供的分享链接，不展开主页；xhs-cli 只读首页；仅 xiaohongshu-cli 可用 --max-pages 1..100（默认 10）。末页不是历史总量。
+  --allow-session 有账号受限或封号风险，建议只用本人不常用账号并避开主账号；--user 指目标作者，无法选择登录账号。
+red-cli save [--file <文案文件> | <分享文案>] [--dry-run] [--complete-preview] [--html <网页文件>] [--target local|notion|both] [--dir <目录>]
+red-cli save --manifest <JSON或-> [--user <作者ID或主页>] (--id <笔记ID> ... | --all) [同上保存参数]
+red-cli doctor [--offline] [--target local|notion|both] [--dir <目录>]
 本地参数  --notes <相对目录> --attachments <相对目录> --filename "{date} {title}" --category <分类>`);
     if (command && command !== '--help') process.exitCode = 1;
     return;
@@ -101,25 +211,46 @@ node scripts/doctor.mjs [--offline]
   const { values, positionals } = parseArgs({
     args, allowPositionals: true, options: {
       ...options, file: { type: 'string' }, html: { type: 'string' },
+      manifest: { type: 'string' }, id: { type: 'string', multiple: true }, all: { type: 'boolean' }, user: { type: 'string' },
       'dry-run': { type: 'boolean' }, 'complete-preview': { type: 'boolean' }
     }
   });
-  if (values.file && positionals.length) throw new Error('请选择文案文件或链接参数其中一种输入');
-  if (!values.file && !positionals.length && process.stdin.isTTY) throw new Error('请传入链接、标准输入或 --file');
-  const text = positionals.length ? positionals.join('\n') : fs.readFileSync(values.file || 0, 'utf8');
-  const { count, urls } = extract(text);
-  console.log(`识别 ${count} 条链接，初步去重后 ${urls.length} 条`);
+  let urls, manifest;
+  if (values.manifest !== undefined) {
+    if (values.file !== undefined || positionals.length) throw new Error('清单不能与文案混用');
+    if ((values.all && values.id) || (!values['dry-run'] && !values.all && !values.id)) {
+      throw new Error('请明确选择 --id（可重复）或 --all');
+    }
+    const data = importFile(values.manifest, values.user === undefined ? undefined : profileId(values.user));
+    manifest = selectNotes(data, values.id, values['dry-run']);
+    urls = [...manifest.values()].map(note => note.link);
+    console.log(`清单去重后 ${data.records.size} 条，选中 ${urls.length} 条`);
+  } else {
+    if (values.id || values.all || values.user !== undefined) throw new Error('--id、--all 和 --user 需要 --manifest');
+    if (values.file && positionals.length) throw new Error('请选择文案文件或链接参数其中一种输入');
+    if (!values.file && !positionals.length && process.stdin.isTTY) throw new Error('请传入链接、标准输入或 --file');
+    const text = positionals.length ? positionals.join('\n') : fs.readFileSync(values.file || 0, 'utf8');
+    const links = extract(text);
+    urls = links.urls;
+    console.log(`识别 ${links.count} 条链接，初步去重后 ${urls.length} 条`);
+  }
   if (values['dry-run']) {
-    for (const url of urls) console.log(url.origin + url.pathname, noteId(url) ? '' : '（短链，保存时展开）');
+    if (manifest) {
+      for (const [id, { link }] of manifest.entries()) {
+        console.log(link.origin + link.pathname, noteId(link) ? '' : `（清单短链，预期笔记 ${id}）`);
+      }
+    } else {
+      for (const url of urls) console.log(url.origin + url.pathname, noteId(url) ? '' : '（短链，离线无法判断是否为笔记；保存时展开）');
+    }
     return;
   }
   const config = loadConfig(values);
   config.completePreview = values['complete-preview'];
-  if (values.html && (urls.length !== 1 || !noteId(urls[0]))) throw new Error('网页导入需要一条完整笔记链接');
-  const html = values.html ? fs.readFileSync(values.html, 'utf8') : undefined;
+  if (values.html !== undefined && (urls.length !== 1 || (!manifest && !noteId(urls[0])))) throw new Error('网页导入需要一条完整笔记链接');
+  const html = values.html === undefined ? undefined : fs.readFileSync(values.html, 'utf8');
   const release = lock();
   try {
-    await batch(config, urls, html);
+    await batch(config, urls, html, manifest);
   } finally {
     release();
   }
@@ -128,6 +259,7 @@ node scripts/doctor.mjs [--offline]
 try {
   await main();
 } catch (error) {
-  console.error(error.message);
+  // parseArgs errors can echo an entire pasted URL or unexpected argument.
+  console.error(error.code?.startsWith('ERR_PARSE_ARGS_') ? '命令参数无效，请用 --help 查看用法' : error.message);
   process.exitCode = 1;
 }
