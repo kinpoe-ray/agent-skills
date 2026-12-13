@@ -25,6 +25,7 @@ npx skills add kinpoe-ray/agent-skills --skill <skill-name>
 | Skill | What it is for | Docs | License |
 |---|---|---|---|
 | [`firecrawl-local-docs`](skills/workflow/firecrawl-local-docs/SKILL.md) | Turning authorized web pages, PDFs and Office files into Markdown that keeps source references, page numbers and cell positions. | [Setup](skills/workflow/firecrawl-local-docs/README.md) | None declared |
+| [`kpr-xhs-saver`](skills/research/kpr-xhs-saver/SKILL.md) | Saving Xiaohongshu (RedNote) posts, images and videos to Markdown, Obsidian or Notion, individually or in batches. | [Setup](skills/research/kpr-xhs-saver/README.md) | MIT |
 | [`llm-wiki-maintainer`](skills/workflow/llm-wiki-maintainer/SKILL.md) | Building and maintaining a source-linked Markdown wiki for personal notes, a product, or a team. | [Setup](skills/workflow/llm-wiki-maintainer/README.md) | None declared |
 | [`skills-monorepo-init`](skills/workflow/skills-monorepo-init/SKILL.md) | Setting up a multi-device Agent Skills monorepo: onboarding a new device or scaffolding a new repository. | [Setup](skills/workflow/skills-monorepo-init/README.md) | MIT |
 | [`transcribe-any`](skills/workflow/transcribe-any/SKILL.md) | Transcribing local audio and video to text, offline with Cohere Transcribe 2.0 Nano or through other backends. | [Setup](skills/workflow/transcribe-any/README.md) | MIT |
@@ -50,6 +51,7 @@ npx skills add kinpoe-ray/agent-skills --skill <技能名>
 | 技能 | 用途 | 文档 | 许可证 |
 |---|---|---|---|
 | [`firecrawl-local-docs`](skills/workflow/firecrawl-local-docs/SKILL.md) | 本地解析网页与 Office、PDF 附件，生成带出处的 Markdown，可写入 Multica Docs。 | [安装与使用](skills/workflow/firecrawl-local-docs/README.md) | 未声明 |
+| [`kpr-xhs-saver`](skills/research/kpr-xhs-saver/SKILL.md) | 单条或批量保存小红书图文和视频笔记到本地 Markdown、Obsidian 或 Notion，支持两处同时保存。 | [安装与使用](skills/research/kpr-xhs-saver/README.md) | MIT |
 | [`llm-wiki-maintainer`](skills/workflow/llm-wiki-maintainer/SKILL.md) | 初始化、维护个人或团队的 Markdown Wiki，支持独立本地目录和 Multica Docs 镜像。 | [安装与使用](skills/workflow/llm-wiki-maintainer/README.md) | 未声明 |
 | [`skills-monorepo-init`](skills/workflow/skills-monorepo-init/SKILL.md) | 在多台设备上管理 Agent Skill：把新设备接入现有的 skills monorepo，或从模板初始化一个新的。 | [安装与使用](skills/workflow/skills-monorepo-init/README.md) | MIT |
 | [`transcribe-any`](skills/workflow/transcribe-any/SKILL.md) | 把本地录音和视频转成文字：可用 Cohere Transcribe 2.0 Nano 离线转写，也支持其他后端。 | [安装与使用](skills/workflow/transcribe-any/README.md) | MIT |

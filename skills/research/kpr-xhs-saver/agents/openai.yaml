@@ -1,0 +1,6 @@
+interface:
+  display_name: "KPR · 小红书笔记保存"
+  short_description: "将小红书图文和视频批量保存到本地 Markdown、Obsidian 或 Notion"
+  default_prompt: "使用 $kpr-xhs-saver 保存这些小红书笔记。"
+policy:
+  allow_implicit_invocation: false
