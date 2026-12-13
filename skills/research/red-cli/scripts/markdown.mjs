@@ -34,6 +34,7 @@ function markdown(note, files, layout, previous) {
     author: note.author, published_at: note.published, saved_at: note.saved,
     tags: ['xhs'], topics: note.tags, preview_only: note.preview
   };
+  fields.author_id = note.authorId;
   const properties = Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => {
     const date = key === 'created' || key === 'published';
     return `${key}: ${date ? value ?? '' : JSON.stringify(value)}`;
@@ -56,27 +57,41 @@ function markdown(note, files, layout, previous) {
 const frontmatter = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const previewFlag = /^preview_only:[ \t]*true[ \t]*$/m;
 
-function readID(file) {
+function readHeader(file) {
   if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return;
   const fd = fs.openSync(file, 'r');
   try {
     const buffer = Buffer.alloc(16384);
     const bytes = fs.readSync(fd, buffer);
-    const header = buffer.toString('utf8', 0, bytes).match(frontmatter)?.[1];
-    return header?.match(/^note_id:[ \t]*["']?([\w-]+)["']?[ \t]*$/m)?.[1];
+    return buffer.toString('utf8', 0, bytes).match(frontmatter)?.[1];
   } finally {
     fs.closeSync(fd);
   }
 }
 
+function readID(file) {
+  return readHeader(file)?.match(/^note_id:[ \t]*["']?([\w-]+)["']?[ \t]*$/m)?.[1];
+}
+
+// Missing on older notes is fine. A malformed or duplicated field is not a verified match.
+function localAuthor(header) {
+  const owners = header?.match(/^author_id:.*$/gm) ?? [];
+  if (!owners.length) return;
+  if (owners.length !== 1) return null;
+  return owners[0].match(/^author_id:[ \t]*(["']?)([a-f0-9]{24})\1[ \t]*$/)?.[2] ?? null;
+}
+
 export function findLocal(config, id) {
   const layout = localLayout(config);
   function existing(location) {
-    if (config.completePreview && readID(location) === id) {
+    const header = readHeader(location);
+    if (config.completePreview && previewFlag.test(header)) {
       const original = fs.readFileSync(location, 'utf8');
-      if (previewFlag.test(original.match(frontmatter)?.[1])) return { location, preview: true, original };
+      const current = original.match(frontmatter)?.[1];
+      if (header !== current || readID(location) !== id) throw new Error('预览已变更，请重新核对');
+      return { location, authorId: localAuthor(current), preview: true, original };
     }
-    return { location };
+    return { location, authorId: localAuthor(header) };
   }
   if (layout.flat) {
     if (!config.clippings && fs.existsSync(layout.notes)) {
@@ -130,7 +145,12 @@ function pathsFor(layout, note, found) {
 
 function completeLocal(found, note, files, layout) {
   const { location, original } = found;
-  const previous = original.replace(frontmatter, header => header.replace(previewFlag, 'preview_only: false'));
+  const previous = original.replace(frontmatter, header => {
+    if (note.authorId && !/^author_id:/m.test(header)) {
+      header = header.replace(/\r?\n/, newline => `${newline}author_id: ${JSON.stringify(note.authorId)}${newline}`);
+    }
+    return header.replace(previewFlag, 'preview_only: false');
+  });
   const temporary = `${location}.${randomUUID()}.tmp`;
   try {
     fs.writeFileSync(temporary, markdown(note, files, layout, previous), { flag: 'wx', mode: fs.statSync(location).mode });
@@ -145,6 +165,9 @@ function completeLocal(found, note, files, layout) {
 }
 
 export async function saveLocal(config, note, found) {
+  if (found?.authorId !== undefined && (!found.authorId || found.authorId !== note.authorId)) {
+    throw new Error('原预览的作者 ID 无法确认或与网页不符');
+  }
   const layout = localLayout(config);
   const { parent, target, location } = pathsFor(layout, note, found);
   if (found && !note.media.length) return completeLocal(found, note, [], layout);

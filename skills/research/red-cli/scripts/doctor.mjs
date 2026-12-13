@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { credentials, loadConfig, localLayout } from './config.mjs';
 import { checkCloud, checkDatabase } from './notion.mjs';
 
@@ -47,10 +47,14 @@ export async function doctor(config, offline) {
   if (!ready) process.exitCode = 1;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
+export async function runDoctor(args) {
+  const { values } = parseArgs({ args, options: { ...options, offline: { type: 'boolean' } } });
+  await doctor(loadConfig(values), values.offline);
+}
+
+if (existsSync(process.argv[1]) && realpathSync(process.argv[1]) === import.meta.filename) {
   try {
-    const { values } = parseArgs({ options: { ...options, offline: { type: 'boolean' } } });
-    await doctor(loadConfig(values), values.offline);
+    await runDoctor(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -18,7 +18,7 @@ function readEnv(file) {
 
 function legacyConfig() {
   // Only the managed source tree knows the old repository layout.
-  const managed = skill === path.join(repo, 'skills', 'research', 'kpr-xhs-saver')
+  const managed = skill === path.join(repo, 'skills', 'research', 'red-cli')
     && fs.existsSync(path.join(repo, 'config', 'skills-manifest.json'));
   if (!managed) return {};
   const shared = readEnv(path.join(repo, '.env'));
@@ -82,7 +82,9 @@ export function loadConfig(options) {
       throw new Error(`请检查 ${settings} 的 JSON 格式`);
     }
   }
-  let target = options.target ?? saved.target;
+  const target = options.target ?? saved.target;
+  // Credentials are not authorization to choose an upload destination.
+  if (!target) throw new Error('首次使用请选择本地文件夹 / Obsidian、Notion（需 Cloudinary）或双保存。运行 node red-cli setup --target local|notion|both');
   const layers = [];
   if (target !== 'local') {
     const isolated = Boolean(process.env.KPR_XHS_HOME);
@@ -90,13 +92,10 @@ export function loadConfig(options) {
     if (!isolated) layers.push(readEnv(path.join(skill, '.env')));
     const explicit = layers.some(layer => Object.keys(layer).some(key => /^(NOTION_API_KEY|NOTION_DATABASE_ID|CLOUDINARY_)/.test(key) && layer[key]));
     if (!isolated && !explicit) {
-      const old = legacyConfig();
-      layers.push(old);
-      if (!target && old.NOTION_DATABASE_ID && old.NOTION_API_KEY) target = 'notion';
+      layers.push(legacyConfig());
     }
   }
   if (target && !['local', 'notion', 'both'].includes(target)) throw new Error('目标应为 local、notion 或 both');
-  if (!target) throw new Error('首次使用请选择本地文件夹 / Obsidian、Notion 或双保存。运行 node scripts/cli.mjs setup --target local|notion|both');
   if (options.dir && target === 'notion') throw new Error('指定本地目录时请选择 --target local 或 both');
   if (options.database && target === 'local') throw new Error('指定数据库时请选择 --target notion 或 both');
   const dir = options.dir ?? saved.dir;

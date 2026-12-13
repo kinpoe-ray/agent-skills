@@ -1,6 +1,6 @@
 # 用自己的 Notion 和 Cloudinary 保存笔记
 
-首次选择 Notion 或双保存后，`setup` 会在用户配置目录生成 `.env`。用本机文本编辑器打开该文件。凭据只在自己的设备上填写，避免发到聊天、截图或公开仓库。
+Notion 和双保存都需要用户自己的 Notion 与 Cloudinary 配置；本地保存不需要。旧配置可用时无需重复填写。首次选择 Notion 或双保存后，`setup` 会在用户配置目录生成 `.env`。用本机文本编辑器打开该文件。凭据只在自己的设备上填写，避免发到聊天、截图或公开仓库。
 
 ## 1. 连接 Notion
 
@@ -24,8 +24,8 @@
 ## 3. 检查连接
 
 ```sh
-node scripts/doctor.mjs --offline
-node scripts/doctor.mjs
+node red-cli doctor --offline
+node red-cli doctor
 ```
 
 第一条检查字段，第二条读取数据库结构并向 Cloudinary 发送 ping。首次实际保存才会验证插入页面和上传权限。遇到 401 请核对令牌、密钥及其所属环境，403 请检查权限，Notion 404 请确认数据库链接和连接授权。只想先保存本地时可单独选择 `local`。
