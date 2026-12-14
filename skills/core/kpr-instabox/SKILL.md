@@ -1,11 +1,13 @@
 ---
 name: kpr-instabox
-description: 引导申请、领取和绑定 InstaBox Free 云电脑，使用自己的 Linux 云机运行任务、传回文件、管理快照。用户说“带我领一台 InstaBox”“连接已有的免费云机”“去浮岛跑一下”、查询状态、唤醒或暂停时使用。Use for InstaBox onboarding, CLI authorization and tasks on a bound free machine.
+description: 引导申请、领取和绑定 InstaBox Free 云电脑，使用自己的 Linux 云机运行任务、传回文件、管理快照。用户说“带我领一台 InstaBox”“连接已有的免费云机”“去浮岛跑一下”“做云端电台《给你换个晴天》”、查询状态、唤醒或暂停时使用。Use for InstaBox onboarding, CLI authorization and tasks on a bound free machine.
 ---
 
 # InstaBox 免费云电脑
 
 先判断用户要了解方案、领取机器，还是执行任务。仅询问时直接解释，按需查[官方套餐](https://instabox.sh/pricing)。只想在网页使用时，引导到控制台和 Terminal 即可。登录、接受条款、批准权限都由用户本人在官方页面操作。
+
+用户要求制作云端电台《给你换个晴天》时，先按下方流程确认或绑定免费机器，再读[电台示例](examples/radio/README.md)。由助手在云端下载并校验指定版本的示例包，取回早晚两段节目和参考音。仅在用户要求运行示例时下载素材和模型。
 
 下文 `islet` 代表 `node "<本 Skill 目录>/scripts/islet.mjs"`，按安装位置解析绝对路径。命令字符串用单引号包住，避免本机展开 `$HOME` 等变量。Git Bash 传 Linux 绝对路径时设置 `MSYS2_ARG_CONV_EXCL='*'`。机器名由用户选，「浮岛」只是昵称示例。
 
