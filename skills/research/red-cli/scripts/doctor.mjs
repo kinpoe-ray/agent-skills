@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { existsSync, realpathSync } from 'node:fs';
 import { credentials, loadConfig, localLayout } from './config.mjs';
 import { checkCloud, checkDatabase } from './notion.mjs';
+import { profileRuntimeStatus } from './profile-runtime.mjs';
 
 export const options = {
   target: { type: 'string' }, dir: { type: 'string' }, database: { type: 'string' },
@@ -21,6 +22,7 @@ export async function doctor(config, offline) {
     }
   }
   console.log(`Node.js ${process.version} · ${config.target}`);
+  console.log('主页盘点环境可单独检查 · node red-cli doctor --profile --offline');
   if (config.target !== 'notion') await check('本地', () => {
     const layout = localLayout(config);
     if (!layout.flat) return `${layout.notes}（按年、每篇一个目录）`;
@@ -48,8 +50,22 @@ export async function doctor(config, offline) {
 }
 
 export async function runDoctor(args) {
-  const { values } = parseArgs({ args, options: { ...options, offline: { type: 'boolean' } } });
-  await doctor(loadConfig(values), values.offline);
+  const { values } = parseArgs({ args, options: { ...options, offline: { type: 'boolean' }, profile: { type: 'boolean' } } });
+  if (values.profile) {
+    if (Object.keys(options).some(name => values[name] !== undefined)) throw new Error('主页检查请单独运行');
+    const status = profileRuntimeStatus();
+    console.log(`主页盘点环境 · ${status.message}`);
+    if (!status.ready) process.exitCode = 1;
+    return;
+  }
+  let config;
+  try {
+    config = loadConfig(values);
+  } catch (error) {
+    console.log('主页盘点环境可单独检查 · node red-cli doctor --profile --offline');
+    throw error;
+  }
+  await doctor(config, values.offline);
 }
 
 if (existsSync(process.argv[1]) && realpathSync(process.argv[1]) === import.meta.filename) {

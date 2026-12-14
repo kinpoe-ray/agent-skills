@@ -9,9 +9,11 @@ import { findLocal, saveLocal } from './markdown.mjs';
 import { findNotion, saveNotion } from './notion.mjs';
 import { authorConflict, inventory, parseJSON, profileId, readManifest, selectNotes } from './manifest.mjs';
 import { failureText, readLinks } from './links.mjs';
-import { profileReader, readProfile } from './xhs-cli.mjs';
+import { profileReader, readProfile, terminalAccount } from './xhs-cli.mjs';
+import { prepareProfileRuntime, PROFILE_PROVIDER } from './profile-runtime.mjs';
 
 const sessionWarning = '即使只读，使用登录会话自动访问也可能导致账号受限或封号。建议只用本人不常用的账号（小号或非主力号），避免使用主账号，风险仍然存在。--user 指目标作者，无法选择登录账号。请先在本机确认所用会话。';
+const providerMigration = 'xhs-cli 已停止支持。请将 --provider xhs-cli 替换为 --max-pages 1，仅保留首页范围。增加页数需重新确认。';
 const offlineOptions = '可用 --file 离线导入清单，或用 --links 匿名核对分享链接。';
 
 function lock() {
@@ -33,18 +35,31 @@ function importFile(file, user) {
 async function profile(args) {
   const { values, tokens } = parseArgs({ args, tokens: true, options: {
     ...options, user: { type: 'string' }, file: { type: 'string' }, links: { type: 'string' }, out: { type: 'string' },
-    provider: { type: 'string' }, 'max-pages': { type: 'string' }, 'allow-session': { type: 'boolean' }
+    provider: { type: 'string' }, 'max-pages': { type: 'string' }, 'allow-session': { type: 'boolean' },
+    'prepare-profile': { type: 'boolean' }
   } });
   const names = tokens.filter(t => t.kind === 'option').map(t => t.name);
   if (new Set(names).size !== names.length) throw new Error('盘点参数不能重复，请确认唯一的来源、作者和范围');
-  const { provider } = values;
+  if (values.provider === 'xhs-cli') throw new Error(providerMigration);
+  if (values.provider !== undefined && values.provider !== PROFILE_PROVIDER) {
+    throw new Error(`主页盘点仅支持默认工具 ${PROFILE_PROVIDER}`);
+  }
   const hasInput = values.file !== undefined || values.links !== undefined;
-  if (hasInput && (provider !== undefined || values['allow-session'] || values['max-pages'] !== undefined)) {
+  if (values['prepare-profile']) {
+    if (names.length !== 1) {
+      throw new Error('--prepare-profile 只准备主页盘点环境，请单独运行，不要与清单、作者或会话参数混用');
+    }
+    const runtime = prepareProfileRuntime();
+    console.log(`主页盘点环境已准备：${runtime.source} · Python ${runtime.pythonVersion}。未登录或访问主页。`);
+    return;
+  }
+  if (hasInput && (values.provider !== undefined || values['allow-session'] || values['max-pages'] !== undefined)) {
     throw new Error('文件和分享链接不能与主页会话参数混用');
   }
   if ((values.target && values.target !== 'local') || values.database) throw new Error('盘点只支持本地核对');
   if (values.out && fs.existsSync(values.out)) throw new Error('输出文件已存在，请另选新文件');
   const user = values.user === undefined ? undefined : profileId(values.user);
+  const profileRequested = !hasInput && user !== undefined;
   let lookup;
   if (values.target || values.dir) {
     const config = { ...loadConfig({ ...values, target: 'local' }), completePreview: true };
@@ -61,14 +76,13 @@ async function profile(args) {
       repeats: read.count - read.notes.length - read.failures.length - read.unread, reason: 'link_selection' };
   } else if (!hasInput && user) {
     console.error(sessionWarning);
-    if (!['xhs-cli', 'xiaohongshu-cli'].includes(provider) || !values['allow-session']) {
-      throw new Error(`未发起请求。主页盘点需指定 --provider xhs-cli|xiaohongshu-cli 并单独授权 --allow-session。${offlineOptions}`);
+    if (!values['allow-session']) {
+      throw new Error(`未发起请求。主页盘点需单独授权 --allow-session。${offlineOptions}`);
     }
-    if (provider === 'xhs-cli' && values['max-pages'] !== undefined) throw new Error('xhs-cli 只能读取首页，不支持 --max-pages');
     const limit = Number(values['max-pages'] ?? 10);
-    result = await readProfile(provider, user, limit, profileReader(provider, user));
+    result = await readProfile(user, limit, profileReader(user));
   } else {
-    throw new Error(`请选择 --file、--links 或 --provider 配合 --user 和 --allow-session。${offlineOptions}`);
+    throw new Error(`请选择 --file、--links 或 --user 配合 --allow-session。${offlineOptions}`);
   }
   const report = inventory(result, lookup);
   const json = JSON.stringify(report, null, 2) + '\n';
@@ -86,7 +100,10 @@ async function profile(args) {
   if (result.failures?.some(f => ['login_required', 'verification_required', 'access_limited'].includes(f.reason))) {
     console.error('本批已停止。red-cli 不会自动登录或使用已有账号。可用 --file 离线导入清单。');
   }
-  if (provider && !report.complete) {
+  if (profileRequested && !report.complete) {
+    if (report.stop_reason === 'environment_error') console.error('请先运行 node red-cli doctor --profile --offline 检查组件。');
+    if (report.stop_reason === 'session_required') console.error('本机会话缺失、已变更或过期。需要时请本人在本机终端运行 node red-cli login。');
+    if (['verification_required', 'access_limited'].includes(report.stop_reason)) console.error('遇到验证或访问限制，已停止。请勿重试或换号。');
     console.error(`主页盘点中止或未到末页（${report.stop_reason}）。已保留本次结果，不能据此判断历史发布总量。${offlineOptions}`);
     process.exitCode = 1;
   } else if (result.failures?.length || result.unread || !report.count) process.exitCode = 1;
@@ -195,6 +212,17 @@ async function main() {
     await doctor(config, true);
     return;
   }
+  if (command === 'login' || command === 'account') {
+    if (command === 'account' && (args.length !== 1 || args[0] !== '--allow-session')) {
+      throw new Error('核对本机账号会访问账号资料，需单独运行 node red-cli account --allow-session');
+    }
+    const legacy = command === 'login' && args.length === 1 && args[0] === '--use-saved';
+    if (command === 'login' && args.length && !legacy) throw new Error('扫码登录请单独运行 node red-cli login');
+    console.error(sessionWarning);
+    if (command === 'login') console.error('验证成功后将以本地文件保存会话，替换之前由 red-cli 保存的会话。');
+    if (legacy) console.error('仅导入旧工具保存的会话并联网核对，不读取浏览器。');
+    return terminalAccount(legacy ? '--use-saved' : `--${command}`);
+  }
   if (command === 'profile') return profile(args);
   if (command === 'doctor') return runDoctor(args);
   if (command !== 'save') {
@@ -202,8 +230,13 @@ async function main() {
 red-cli setup --target local|notion|both [--dir <目录>] [--database <数据库链接或ID>]
 red-cli profile --file <JSON或-> [--user <作者ID或主页>] [--out <新文件>] [--target local] [--dir <目录>]
 red-cli profile --links <分享文案文件或-> [--user <作者ID或主页>] [--out <新文件>] [--target local] [--dir <目录>]
-red-cli profile --provider xhs-cli|xiaohongshu-cli --user <作者ID或主页> --allow-session [--out <新文件>] [--target local]
-  xhs-cli 只读首页；xiaohongshu-cli 支持 --max-pages 1..100（默认 10）。只盘点，不授权保存。
+red-cli profile --user <作者ID或主页> --allow-session [--max-pages 1..100] [--out <新清单.json>] [--target local]
+  默认最多 10 页。只盘点，不授权保存。
+red-cli doctor --profile --offline  检查可选组件，不读取账号
+red-cli profile --prepare-profile  仅下载并准备独立组件，不登录
+red-cli login  本机终端扫码登录，保存本地会话
+red-cli login --use-saved  明确导入旧工具会话并联网核对
+red-cli account --allow-session  本机终端联网核对账号
   ${sessionWarning}
 red-cli save [--file <文案文件> | <分享文案>] [--dry-run] [--complete-preview] [--html <网页文件>] [--target local|notion|both] [--dir <目录>]
 red-cli save --manifest <JSON或-> [--user <作者ID或主页>] (--id <笔记ID> ... | --all) [--links <原始分享文案文件>] [同上保存参数]

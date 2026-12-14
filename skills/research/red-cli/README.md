@@ -14,7 +14,7 @@
 npx skills add kinpoe-ray/agent-skills --skill red-cli
 ```
 
-也可以将整个 `red-cli` 文件夹放入 `~/.agents/skills/` 或 `~/.claude/skills/`。重新载入技能后显式调用 `$red-cli`。默认流程只用 Node.js 内置模块，选用已有登录会话盘点主页时另需 Python 环境，以下命令均在技能目录运行。
+也可以将整个 `red-cli` 文件夹放入 `~/.agents/skills/` 或 `~/.claude/skills/`。重新载入技能后显式调用 `$red-cli`。默认流程只用 Node.js 内置模块，主页盘点按需准备独立运行时，以下命令均在技能目录运行。
 
 这是原 `kpr-xhs-saver` 的升级版。Claude Code 用 `/red-cli`，Codex 用 `$red-cli`。无需安装同名全局命令。旧的 `node scripts/cli.mjs`、`node scripts/doctor.mjs` 入口在新目录中仍可用。配置目录和 Cloudinary 媒体前缀保持原名，无需搬迁归档。
 
@@ -54,22 +54,36 @@ node red-cli save --manifest checked.json --id 111111111111111111111111 --target
 
 **即使只读，自动访问也可能导致账号受限或封号。** 建议只用本人不常用的小号（非主力号），避免主账号。小号也有风险，遇到限制请停下，不换号重试。默认不用登录会话，也不自动登录、读取浏览器 Cookie 或安装组件。
 
-`--user` 指要查看的作者，**不能选择登录账号**。先在本机核对第三方工具保存的是哪个账号。虚拟环境只隔离依赖，不隔离账号。无法确认时用 `--file` 或 `--links`。通过 Agent 操作时，先确认本次的工具、账号会话、主页及页数。手动执行时，`--allow-session` 就是授权，不会再次弹窗。
-
-两个第三方包都会注册同名 `xhs` 命令，不能混装。将 `KPR_XHS_VENV` 指向可信的独立 Python 3.10+ 虚拟环境绝对路径，仅使用其已有会话。缺少环境时需另行准备；不需要此功能时不必安装。
-
-- `xhs-cli==0.1.4`：需要 `camoufox==0.5.9` 以及已准备好的浏览器和模型。只取首页，返回 `first_page_only`，不代表已读完。
-- `xiaohongshu-cli==0.6.4`：支持分页，`--max-pages` 为 1 至 100，省略时上限为 10。建议先确认小范围结果。
+**首次使用先检查组件。** 不需要先配置归档位置。下面两条命令分开执行，第二条仅在未就绪且同意下载后运行。
 
 ```sh
-# 二选一，仅在确认账号与风险后执行
-node red-cli profile --provider xhs-cli --user <作者ID> --allow-session --out first.json
-node red-cli profile --provider xiaohongshu-cli --user <作者ID> --max-pages 2 --allow-session --out pages.json
+node red-cli doctor --profile --offline
+node red-cli profile --prepare-profile
 ```
 
-只生成清单，不写入 Notion、不下载媒体；可加 `--target local --dir "<目录绝对路径>"` 核对本地。清单不含会话、翻页游标或私有查询参数。按 ID 保存仍匿名读取，可能需补充分享链接或网页，不能保证每条都能下载。
+准备命令从官方发布渠道下载并校验安装工具、独立的 Python 3.12.13 和固定版本的依赖。需要系统自带的 `curl`、`tar` 和网络，无须预装 Python 或其他小红书命令。组件保存在[用户配置目录](#配置文件)的 `profile-runtime` 下，不修改系统 PATH，不安装浏览器。检查通过后才启用新环境。已就绪时可断网重复执行。若上次准备异常中断，先确认 `profile-runtime/prepare.lock` 记录的进程已退出，再移除该锁文件重试。修复后会保留已停用的旧环境，避免影响仍在执行的任务。
 
-`complete: true` 只表示本次可见列表明确到末页，不是历史发布总量。未到末页时非零退出并保留部分结果。`page_limit` 达到页数上限，`stalled` 无新增或游标循环，`empty_page` 空页，`unknown_next` 缺分页依据，`invalid_page` 身份或格式异常，`session_required` 会话不可用，`environment_error` 环境不符，`provider_error` 查询失败。环境路径等前置检查失败时不会生成清单。第三方服务的真实登录分页尚未实测。
+提供 Windows x64、macOS Apple 芯片和 Intel、Linux x64（glibc）依赖清单。实际兼容性还取决于操作系统版本和二进制包可用性。其他平台仍可用分享链接和 JSON。Windows 已验证隔离安装，主页和扫码测试使用模拟响应，无法保证平台始终允许访问。
+
+**登录由你本人操作。** 首次使用时在本机交互终端的技能目录运行 `node red-cli login`，用小红书 App 扫码并确认账号。确认成功后，red-cli 会把会话保存为用户配置目录下的 `profile-session.json`，替换此前由 red-cli 保存的会话。该文件未加密，请勿发送给 Agent、同步或公开。只在自己的设备上使用。会话最长使用 7 天，也可能提前失效。若要清除本地登录，删除这一个文件，并在平台上管理已授权的设备。
+
+已登录时可在自己的终端执行 `node red-cli account --allow-session`，联网查看昵称和 ID 末四位。无法确认会话归属时请停止。不要转发二维码、账号信息或 Cookie。
+
+**单独授权本次读取。** `--user` 指目标作者。可传作者 ID 或完整主页网址。`--max-pages` 为 1 至 100，默认最多 10 页。手动运行时 `--allow-session` 即本次授权，不会再次弹窗。
+
+```sh
+node red-cli profile --user <作者ID> --max-pages 2 --allow-session --out pages.json
+```
+
+只生成清单，不写入 Notion、不下载媒体。可加 `--target local --dir "<目录绝对路径>"` 核对本地。清单不含会话、翻页游标或私有查询参数。按 ID 保存仍匿名读取，可能需补充分享链接或网页，不能保证每条都能下载。
+
+`complete: true` 仅表示本次可见列表明确到末页，无法推断历史发布总量。未到末页时会非零退出，保留之前已读的条目。请查看 `stop_reason`。
+
+- `access_limited` 或 `verification_required` 表示访问受限或需要验证。首次遇到就停止，不自动重试或换号。
+- `session_required` 表示缺少会话、会话变更或已过期。`environment_error` 表示组件不可用。`provider_error` 表示查询失败。
+- `page_limit` 表示已到页数上限，`stalled` 表示没有新增或游标循环，`empty_page` 表示空页，`unknown_next` 表示缺少继续翻页的依据，`invalid_page` 表示身份或格式异常。
+
+**已有环境兼容。** 旧自动化可继续用 `--provider xiaohongshu-cli`。只支持首屏的 `--provider xhs-cli` 已停用。将它替换为 `--max-pages 1` 保留原读取范围，增加页数前需重新确认。没有托管环境时可复用 `KPR_XHS_VENV` 指定的可信 Python 3.10+ 独立环境，要求仅安装一个读取器 `xiaohongshu-cli==0.6.4`。要复用旧工具已保存的会话，请本人在本机运行 `node red-cli login --use-saved`。该命令联网核对身份，成功后会把会话写入新版文件，保留原有效期。日常读取不会回退到旧会话，也不读取浏览器。
 
 ## 选择保存位置
 
@@ -129,4 +143,4 @@ Windows 使用 `%APPDATA%\kpr-xhs-saver`，macOS 和 Linux 默认使用 `~/.conf
 
 感谢 [Swagee4499](https://github.com/Swagee4499) 在 [PR #1](https://github.com/kinpoe-ray/agent-skills/pull/1) 提供清单、按 ID 归档和离线测试实现。按 [Issue #2](https://github.com/kinpoe-ray/agent-skills/issues/2) 将默认的纯 Node.js 流程和可选的主页盘点分开。
 
-在包含测试的源码目录运行 `node --test tests/profile.test.mjs`，可选桥接测试用 `python -I -B -X utf8 tests/profile_bridge_test.py -v`。测试使用临时目录、模拟网页和模拟云端响应，不需要真实账号。
+在包含测试的源码目录运行 `node --test tests/profile.test.mjs`，可选桥接测试用 `python -I -B -X utf8 tests/profile_bridge_test.py -v`。在已准备的独立环境中还可用其 Python 运行 `-I -B -X utf8 tests/profile_installed.py -v`。测试使用临时目录、模拟网页和模拟云端响应，不需要真实账号。
