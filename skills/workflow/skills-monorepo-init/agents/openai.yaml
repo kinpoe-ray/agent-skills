@@ -1,0 +1,6 @@
+interface:
+  display_name: "Skills Monorepo Init"
+  short_description: "新建或接入技能仓库，预览这台设备要用的技能和链接位置"
+  default_prompt: "使用 $skills-monorepo-init 帮我确认技能仓的最终目录和接入方式。只给方案，先不克隆、写入或部署。"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Home Repo Init · Beta"
+  short_description: "检查多个项目共用的工作区，预览共享指令和文档目录"
+  default_prompt: "使用 $home-repo-init 说明如何在本地检查我选择的主工作区。先不创建文件，也不接入技能仓。"
+policy:
+  allow_implicit_invocation: false

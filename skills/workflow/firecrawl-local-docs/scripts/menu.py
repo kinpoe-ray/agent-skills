@@ -60,5 +60,5 @@ def render(tools, destination, modes, docs_create, docs_update, dynamic_verified
         '**读哪些资料**　' + '、'.join(inputs) + '。',
         f'**按需增强**　扫描 PDF 识字（{available("ocr")}）、动态网页（{enhanced(["web", "browser"], dynamic_verified)}）、MCP 接入其他工具（{enhanced(["web", "node"], mcp_verified)}）。',
         f'**结果去哪**　可追溯 Markdown（可用）；Multica Docs 入库（{permission(docs_create)}）、同源更新（{permission(docs_update)}）。当前默认：{DESTINATIONS[destination]}{preference_text}。',
-        '可以说「只读 Word」「补齐 Excel 和 PPT」「只给我 Markdown」「沿用现有」或「稍后设置」。读取和交付方式可直接选；缺工具时先列明安装内容和位置，经你确认再补装。以后说「看看你能做什么」或「管理能力」即可。',
+        '可以说「只读 Word」「只给我 Markdown」或「稍后设置」。安装依赖、保存长期偏好和写入 Docs 分别确认。再看菜单时说「查看文档解析能力」。',
     ])

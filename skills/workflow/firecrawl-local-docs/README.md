@@ -30,7 +30,7 @@ npx skills add kinpoe-ray/agent-skills --skill firecrawl-local-docs
 
 > 把这份 PDF 转成 Markdown，保留页码和出处，结果放在本地。先告诉我这台电脑能用哪些能力。
 
-Agent 会在实际执行任务的机器上检查依赖，展示可用格式和缺项。你可以说「只补齐 PDF」或「这次跳过 OCR」。安装命令只安装 Skill；解析器按需配置。使用本地文件和 Markdown 输出无需 Multica 账号。
+直接提出文档提取要求即可，也可以说「查看文档解析能力」单独查看菜单。只做本地转换无需 Multica 账号。安装解析器、保存长期偏好、写入 Multica Docs 分别征得同意，已有默认交付偏好不代表写入授权。
 
 | 输入 | 结果里可以回查什么 |
 | --- | --- |

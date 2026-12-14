@@ -1,9 +1,12 @@
 ---
 name: llm-wiki-maintainer
-description: 初始化知识库、预览或选择个人综合库／独立产品库／团队产品组合库模板、管理多条产品线和项目、把资料编入 Wiki、查证回答、巡检或同步项目本地 Markdown 副本时使用。只需文件转换时使用 firecrawl-local-docs。
+description: 创建和维护个人、产品或团队 Wiki，支持模板预览、资料入库、查证、巡检和同步本地 Markdown 副本。
+disable-model-invocation: true
 ---
 
 # LLM Wiki 初始化与维护
+
+仅转换文档时，建议使用 `firecrawl-local-docs`，到此停止。调用本技能不代表授权建库、迁移或同步。
 
 ## 首次选择模板
 

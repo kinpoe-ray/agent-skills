@@ -1,6 +1,7 @@
 ---
 name: kpr-instabox
-description: 引导申请、领取和绑定 InstaBox Free 云电脑，使用自己的 Linux 云机运行任务、传回文件、管理快照。用户说“带我领一台 InstaBox”“连接已有的免费云机”“去浮岛跑一下”“做云端电台《给你换个晴天》”、查询状态、唤醒或暂停时使用。Use for InstaBox onboarding, CLI authorization and tasks on a bound free machine.
+description: 申请或连接自己的 InstaBox 免费云电脑，查看状态、运行 Linux 任务、传输文件和管理快照。
+disable-model-invocation: true
 ---
 
 # InstaBox 免费云电脑

@@ -1,0 +1,6 @@
+interface:
+  display_name: "InstaBox 免费云电脑"
+  short_description: "连接自己的 InstaBox 云电脑，运行 Linux 任务并取回文件"
+  default_prompt: "使用 $kpr-instabox 只查看已绑定云电脑的状态。没有绑定就说明下一步，不登录、不唤醒机器。"
+policy:
+  allow_implicit_invocation: false

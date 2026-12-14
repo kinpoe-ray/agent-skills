@@ -1,0 +1,6 @@
+interface:
+  display_name: "LLM Wiki Maintainer"
+  short_description: "建立和维护有出处的个人、产品或团队 Markdown 知识库"
+  default_prompt: "使用 $llm-wiki-maintainer 预览三种知识库模板，说明首页和原始资料放在哪里。只展示方案，不建库或同步。"
+policy:
+  allow_implicit_invocation: false

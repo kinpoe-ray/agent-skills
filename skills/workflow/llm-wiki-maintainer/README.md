@@ -32,7 +32,9 @@ https://github.com/kinpoe-ray/agent-skills/tree/main/skills/workflow/llm-wiki-ma
 npx skills add kinpoe-ray/agent-skills --skill llm-wiki-maintainer
 ```
 
-安装后对 Agent 说：「先预览三个模板。我想只在本地目录维护自己的知识库，给我看推荐的首页和原始资料放在哪里。」
+安装后，Claude Code 用 `/llm-wiki-maintainer`，Codex 用 `$llm-wiki-maintainer`。查询和维护都需要主动点名。预览模板不会建库。
+
+> /llm-wiki-maintainer 先预览三个模板。我只想在本地维护自己的知识库，给我看推荐的首页和原始资料放在哪里。
 
 独立本地模式用 Python 3 标准库创建 `Raw/`、`Wiki/`、`index.md`、`AGENTS.md` 和 `log.md`。跨工具交换时可参考 OKF 约定。有 Multica Docs 的团队还可以选用主库加本地镜像，同步需要已登录并具有相应访问权限的 `multica` CLI。文档解析可配合 [Firecrawl Local Docs](https://github.com/kinpoe-ray/agent-skills/tree/main/skills/workflow/firecrawl-local-docs) 使用。
 

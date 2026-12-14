@@ -1,6 +1,6 @@
 # Skills Monorepo Blueprint
 
-Reference specification for scaffolding a new multi-device, multi-host Agent Skills monorepo.
+The tree below illustrates a larger repository, not a copy list. Use the [bundled starter](../assets/template/) as the source. Additional plugin metadata, rules docs and frozen-source lists are optional extensions, not generated or enforced by the starter.
 
 ## 1. Directory Layout
 
@@ -30,10 +30,10 @@ skills-monorepo/
 │   └── security.md                   # Credentials, network boundaries, fail-closed
 ├── scripts/
 │   ├── skill-governance.mjs          # Derives selected skills & vendors for current device
-│   ├── build-readme-index.mjs        # Regenerates README blocks, vendors.json, plugin.json
-│   ├── validate-skills.mjs           # Authoritative validator (manifest, parity, freshness)
-│   ├── link-skills.sh                # POSIX deployment + vendor init/update
-│   └── link-skills.ps1               # Windows PowerShell wrapper (Git Bash, no WSL shim)
+│   ├── build-readme-index.mjs        # README blocks and vendors.json when configured
+│   ├── validate-skills.mjs           # Owned skill metadata and vendor declarations
+│   ├── link-skills.mjs               # Cross-platform Node entry point
+│   └── link-skills.sh                # Optional Bash wrapper
 ├── skills/
 │   ├── core/README.md
 │   ├── content/README.md
@@ -104,9 +104,9 @@ Optional skill fields:
 ```
 
 Valid `status` values:
-- `active`: Cloned to `vendor/<id>/` and deployed per `vendor-override.conf` > `plugin.json` > full deploy.
-- `hold`: Cloned for reference/diffing only; must have a bare `<id>` line in `vendor-override.conf` (zero deployed skills).
-- `frozen`: Pinned snapshot; deployed normally but skipped during update checks; must appear in `config/vendor-frozen.conf`.
+- `active`: Cloned to `vendor/<id>/`. The starter uses `vendor-override.conf` or scans the local skill directories when there is no override.
+- `hold`: Cloned for reference only. A bare `<id>` override also prevents linking.
+- `frozen`: Linked normally, skipped during updates. The starter uses the JSON status, not an additional list.
 - `self-managed`: Installed/updated by its own host CLI (not cloned into `vendor/`).
 
 ### `vendor-override.conf`
@@ -149,18 +149,18 @@ When generating the starter scripts for a new monorepo, preserve these behaviora
    - Filters `config/vendors.d/*.json` by `status !== "self-managed"` and optional `installOn`/`platforms`.
    - Fails non-zero if `device-profile.local.json` is missing or invalid.
 
-2. **`link-skills.sh` / `link-skills.ps1`**:
+2. **`node scripts/link-skills.mjs`** (or `bash scripts/link-skills.sh`):
    - Default mode is **preview** (read-only, no network, no filesystem writes).
-   - `--apply` / `-Apply`: creates symlinks (or Windows junctions/provenance-marked copies) into `~/.claude/skills` and `~/.agents/skills`.
+   - `--apply <preview-id>`: after separate confirmation, create missing symlinks (Windows junctions) in `~/.claude/skills` and `~/.agents/skills`. A changed plan needs a new preview.
    - `--skill <id>`: deploys only one owned skill without altering other skills or vendors.
    - `--only <vendor>`: deploys only one vendor.
-   - `--project <dir>`: reads `<dir>/.skills.json` and links listed owned skills into `<dir>/.claude/skills` and `<dir>/.agents/skills`.
-   - `--vendor-init`: clones missing active/hold/frozen vendors into `vendor/<id>/`.
-   - `--vendor-update [id]`: fast-forwards existing non-frozen vendor clones.
-   - **Provenance safety**: skips any existing non-symlink directory in target hosts unless it contains a managed provenance marker (`.skills-managed-copy-source`) pointing back to this repo.
+   - `--project <absolute-project-directory>`: use the exact project folder, not the account home or a relative path. Reads its `.skills.json` and previews eligible owned skills under that project's `.claude/skills` and `.agents/skills`.
+   - Stop if a project target overlaps a personal configuration or skill directory, including a junction. Check the actual account defaults and `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. The starter also protects `AGENTS_HOME` when supplied by other tools.
+   - `--vendor-init`: clones missing active/hold/frozen vendors into `vendor/<id>/`. For a selected vendor, require a single effective `origin` matching the declared source before reusing or linking its checkout. Reject changes caused by Git URL rewrites. Preview uses local Git metadata only.
+   - `--vendor-update [--only <id>]`: fast-forwards eligible non-frozen clones tracking `origin`. Vendor init and update each require separate network permission.
+   - Existing links to the intended source are kept. All other occupied destinations are skipped.
 
 3. **`validate-skills.mjs`**:
    - Checks every manifest entry has a valid `SKILL.md` with `name` and `description` frontmatter.
    - Checks Claude/Codex invocation parity: if `SKILL.md` sets `disable-model-invocation: true`, `agents/openai.yaml` must set `policy.allow_implicit_invocation: false`.
-   - Verifies no duplicate skill names across owned skills and active vendors.
-   - Runs `build-readme-index.mjs --check` to ensure generated files are up to date.
+   - Checks duplicate owned IDs and vendor declaration fields. Link preview checks duplicate selected destinations. The validator does not check generated-file freshness.

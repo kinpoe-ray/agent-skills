@@ -4,13 +4,14 @@ Single source of truth for Agent Skills across devices and agent hosts (`~/.clau
 
 ## Quickstart
 
-```bash
-cp config/device-profile.example.json config/device-profile.local.json
-# Edit deviceId, environment, platform, and vendorSkills
+Keep your existing `config/device-profile.local.json`. If absent, make a new copy of `config/device-profile.example.json` at that path and set `deviceId`, `environment`, `platform`, and `vendorSkills`.
+
+```sh
 node scripts/skill-governance.mjs status
-bash scripts/link-skills.sh          # preview
-bash scripts/link-skills.sh --apply  # apply symlinks
+node scripts/link-skills.mjs
 ```
+
+The first command checks selection, the second previews links to both hosts. Neither installs skills. Only after reviewing the exact targets and confirming, repeat the preview command with `--apply <preview-id>` using the printed ID. Preview again to verify. Existing external links and directories are skipped.
 
 ## Skills Index
 
