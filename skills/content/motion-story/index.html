@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>动态海报编辑</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,'PingFang SC','Microsoft YaHei',sans-serif;background:#f6f6f3;color:#212220}
+main{max-width:1360px;margin:auto;padding:clamp(15px,3.8vw,54px)}
+header,.row,.actions,.transport{display:flex;align-items:center;gap:10px}
+header,.row{justify-content:space-between}
+header{margin-bottom:26px}h1{font-size:21px;letter-spacing:.02em;margin:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,26%);gap:clamp(20px,3vw,48px)}
+canvas{width:100%;aspect-ratio:16/9;display:block;background:#121317;border-radius:8px;box-shadow:0 2px 7px #1718110c}
+.export{flex-wrap:wrap}section,aside,fieldset{min-width:0}fieldset{padding:0;margin:0;border:0;display:grid;gap:19px}
+button,input{font:inherit;color:inherit;min-width:0}
+button{height:38px;border:1px solid #cdcec9;background:transparent;border-radius:8px;padding:0 14px;font-size:14px;white-space:nowrap;cursor:pointer;transition:background 140ms ease,transform 120ms ease-out}
+button:active{transform:scale(.97)}button:disabled{opacity:.44;cursor:default}
+button.solid{color:white;background:#1e211f;border-color:#1e211f}
+@media(hover:hover){button:not(:disabled):hover{background:#e6e7e2}button.solid:not(:disabled):hover{background:#383b39}}
+:focus-visible{outline:2px solid #447bd0;outline-offset:3px}
+.transport{margin:16px 0 20px;gap:15px}#play{width:40px;height:40px;border-radius:50%;flex:none;padding:0;display:grid;place-content:center}
+input[type=range]{accent-color:#262826;flex:1;width:100%;cursor:pointer;margin:0}
+output,code{font:13px/1.5 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+output{white-space:nowrap}label{font-size:14px;font-weight:550}small,summary,.muted{font-weight:400;font-size:13px;color:#62655f}
+small{display:block;margin-top:5px}input[type=text]{display:block;width:100%;padding:10px 11px;border:1px solid #d5d6d1;background:white;border-radius:7px;margin-top:6px;font-weight:400;font-size:16px}
+input[type=color]{display:block;padding:2px;background:white;width:58px;height:36px;border:1px solid #d5d6d1;border-radius:7px;cursor:pointer}
+.asset{display:grid;grid-template-columns:1fr auto;gap:9px}.asset button{height:44px}
+#message{margin:14px 0 0;color:#9c3012;font-size:14px;overflow-wrap:anywhere}#message:empty{display:none}
+details{margin-top:21px;border-top:1px solid #ddded9;padding-top:15px;font-size:14px}summary{cursor:pointer;color:#30322f;font-size:14px}code{display:block;background:#e9eae5;padding:12px;overflow-wrap:anywhere;margin:9px 0;border-radius:6px;white-space:pre-wrap}
+@media(max-width:885px){.layout{grid-template-columns:1fr}fieldset{grid-template-columns:1fr 1fr;gap:16px 20px}header{margin-bottom:16px}.transport{margin:12px 0}.asset{align-self:end}}
+@media(max-width:560px){fieldset{display:flex;flex-direction:column;gap:14px}button{padding:0 10px}h1{font-size:17px}.actions{gap:6px}output,.muted{font-size:12px}.transport{gap:10px}header{flex-wrap:wrap}.asset{align-self:stretch}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+</style>
+<main>
+  <header>
+    <h1>动态海报</h1>
+    <div class="actions"><button id="open">打开工程</button><button id="save" class="solid">保存工程</button></div>
+  </header>
+  <div class="layout">
+    <section aria-label="预览">
+      <canvas id="screen" width="1920" height="1080" aria-label="动画预览"></canvas>
+      <div class="transport">
+        <button class="solid" id="play" aria-label="从头播放">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path id="icon" d="M4 2L16 9L4 16Z"/></svg>
+        </button>
+        <input id="scrub" type="range" min="0" max="1" value="0" aria-label="按帧定位">
+        <output id="clock"></output>
+      </div>
+      <div class="row export"><span class="muted" id="route"></span><div class="actions"><button id="still">保存当前帧</button><button id="share">另存为单页</button></div></div>
+      <small>把单页发给别人，对方打开就能接着改。</small>
+      <details>
+        <summary>如何逐帧导出 MP4？</summary>
+        <p>保存工程，把下载的 <b>story.json</b> 放进源码包的解压目录。在该目录打开终端。导出视频需要 Node.js 20 以上及带 libx264 的 FFmpeg。</p>
+        <code>npm install
+node render.mjs story.json film.mp4</code>
+      </details>
+    </section>
+    <aside aria-label="修改画面">
+      <fieldset id="fields">
+        <div class="asset"><button id="choose">换一张图</button><button id="original">用内置插画</button></div>
+        <label>标题<input type="text" id="title" autocomplete="off"></label>
+        <label>副标题<input type="text" id="subtitle" placeholder="可留空" autocomplete="off"></label>
+        <label>开场输入文字<input type="text" id="prompt" placeholder="直接展示画面" autocomplete="off"><small>留空会跳过输入框和键盘声。</small></label>
+        <label class="row">主色<input type="color" id="color"></label>
+        <div><div class="row"><label for="bpm">节奏</label><output id="tempo"></output></div><input type="range" id="bpm" min="72" max="156"></div>
+      </fieldset>
+      <p id="message" role="alert"></p>
+      <small>仅在本机处理。保存的工程包含所选图片，分享前请确认使用权。</small>
+    </aside>
+  </div>
+  <input type="file" id="project" accept=".json,application/json" hidden>
+  <input type="file" id="photo" accept="image/png,image/jpeg" hidden>
+</main>
+<script src="story.js"></script>
+<script src="film.js"></script>
+<script id="seed" type="application/json">null</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('screen');
+const template = document.documentElement.cloneNode(true);
+for (const script of template.querySelectorAll('script[src]')) {
+  const file=script.getAttribute('src');
+  if (file!=='story.js' && file!=='film.js') { script.remove(); continue; }
+  script.removeAttribute('src');
+  script.textContent=file==='story.js' ? `${createStoryFormat}\nconst Story = createStoryFormat();` : String(createFilm);
+}
+template.querySelector('#seed').textContent='null';
+const keys = ['title','subtitle','prompt','color','bpm'];
+let story, picture, film, frame, restart, player, context, pending;
+function layer(w,h) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h; return c;
+}
+function show(f) {
+  frame=Math.max(0,Math.min(film.frames-1,Math.round(f)));
+  film.draw(frame);
+  $('scrub').value=frame;
+  $('clock').textContent=`${(frame/film.fps).toFixed(2)} / ${(film.frames/film.fps).toFixed(2)} s`;
+}
+function pause() {
+  if (!player) return;
+  cancelAnimationFrame(player.tick);
+  player.source?.stop(); player=null;
+  $('play').setAttribute('aria-label','播放');
+  $('icon').setAttribute('d','M4 2L16 9L4 16Z');
+}
+function seek(f) { pause(); restart=false; show(f); }
+$('scrub').oninput=()=>seek(+$('scrub').value);
+$('play').onclick=async()=>{
+  if (player) { pause(); return; }
+  const run=player={};
+  try {
+    context ??= new AudioContext();
+    await context.resume();
+    if (run!==player) return;
+    if (restart || frame===film.frames-1) show(0);
+    restart=false;
+    const samples=film.sound(48000);
+    const buffer=context.createBuffer(1,samples.length,48000);
+    buffer.copyToChannel(samples,0);
+    run.source=context.createBufferSource(); run.source.buffer=buffer;
+    run.source.connect(context.destination);
+    const offset=frame/film.fps, start=context.currentTime;
+    run.source.start(start,offset);
+    $('play').setAttribute('aria-label','暂停');
+    $('icon').setAttribute('d','M4 2H8V16H4Z M11 2H15V16H11Z');
+    function tick(){
+      if (run!==player) return;
+      show((context.currentTime-start+offset)*film.fps);
+      if (frame===film.frames-1) pause(); else run.tick=requestAnimationFrame(tick);
+    }
+    tick();
+  } catch(e) { pause(); $('message').textContent='播放失败。可拖动进度条查看画面。'; }
+};
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) pause(); });
+function freeze(value) {
+  for (const key of ['play','save','still','share','scrub','choose']) $(key).disabled=value;
+  $('original').disabled=value || !picture;
+}
+function blocked(msg='') {
+  $('message').textContent=msg;
+  freeze(!!msg || !film);
+}
+function apply(next,image,field) {
+  pause();
+  const ready=createFilm(canvas,layer,Path2D,next,image);
+  film=ready; story=next; picture=image;
+  if(!field) for(const name of keys) $(name).value=story[name];
+  $('tempo').textContent=`${story.bpm} BPM`;
+  $('route').textContent=`${story.prompt?'输入揭示':'直接入画'} · 1080p · ${film.fps} fps`;
+  $('scrub').max=film.frames-1;
+  restart=true;
+  $('play').setAttribute('aria-label','从头播放');
+  show(field==='prompt' && story.prompt ? 8*film.beat*film.fps : film.frames-1);
+  blocked();
+}
+function edit(field) {
+  pause(); freeze(true); cancelAnimationFrame(pending);
+  pending=requestAnimationFrame(()=>{
+    try {
+      const draft={...story};
+      for(const key of keys) draft[key]=key==='bpm'?+$(key).value:$(key).value;
+      apply(Story.read(draft),picture,field);
+    } catch(e) { blocked(e.message); }
+  });
+}
+for(const key of keys) $(key).oninput=()=>edit(key);
+function download(blob,name) {
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('save').onclick=()=>download(new Blob([JSON.stringify(story,null,2)+'\n'],{type:'application/json'}),'story.json');
+$('share').onclick=()=>{
+  const seed=template.querySelector('#seed');
+  seed.textContent=Story.serialize(story);
+  const file=new Blob(['<!doctype html>\n',template.outerHTML],{type:'text/html;charset=utf-8'});
+  seed.textContent='null';
+  download(file,'poster.html');
+};
+$('still').onclick=()=>{
+  pause(); const name=`frame-${frame}.png`;
+  canvas.toBlob(blob=>download(blob,name));
+};
+$('open').onclick=()=>$('project').click();
+$('choose').onclick=()=>$('photo').click();
+$('original').onclick=()=>apply({...story,image:null},null);
+async function load(next) {
+  let image=null;
+  if(next.image) { image=new Image(); image.src=next.image; await image.decode(); }
+  apply(next,image);
+}
+async function choose(file) {
+  if(file.size>20*1024*1024 || !['image/jpeg','image/png'].includes(file.type)) throw Error('请选择 20 MB 以内的 PNG 或 JPEG。');
+  const bitmap=await createImageBitmap(file);
+  try {
+    const image=Story.embed(bitmap,file.type,layer);
+    await load(Story.read({...story,image}));
+  } finally { bitmap.close(); }
+}
+async function importProject(file) {
+  if(file.size>Story.maxBytes) throw Error('请选择 12 MB 以内的工程。');
+  await load(Story.parse(await file.text()));
+}
+async function busy(work) {
+  const wasInvalid=$('save').disabled;
+  pause(); freeze(true); $('fields').disabled=$('open').disabled=true;
+  try { await work(); }
+  catch(e) { freeze(wasInvalid); $('message').textContent=e.message; }
+  finally { $('fields').disabled=$('open').disabled=false; }
+}
+for(const [id,action] of [['project',importProject],['photo',choose]]) {
+  $(id).onchange=()=>{
+    const file=$(id).files[0]; $(id).value='';
+    if(file) busy(()=>action(file));
+  };
+}
+blocked();
+busy(()=>load(Story.read(JSON.parse($('seed').textContent) ?? Story.sample)));
+</script>
+</html>

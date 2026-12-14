@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>三次判断 · 交互短片</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,CanvasText);font:15px/1.55 var(--font-sans,system-ui,sans-serif)}
+main{max-width:1080px;margin:auto;container-type:inline-size;--rule:color-mix(in srgb,currentColor 22%,transparent);--sub:color-mix(in srgb,var(--foreground,CanvasText) 78%,var(--background,Canvas))}
+[hidden]{display:none!important}
+button,input,summary{touch-action:manipulation;cursor:pointer;color:inherit;font:inherit}
+button{padding:0;min-width:44px;min-height:44px;border:0;background:none;display:flex;justify-content:center;align-items:center;gap:7px}
+button:not(:disabled):hover,summary:hover{text-decoration:underline;text-underline-offset:5px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ring,currentColor);outline-offset:-2px}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:14px}
+nav button{position:relative;display:grid;grid-template-columns:74px auto;justify-content:start;gap:12px;padding-bottom:10px;border-bottom:2px solid var(--rule);color:var(--sub);font-size:15px}
+nav button[aria-pressed=true]{color:inherit;font-weight:650;border-color:currentColor}
+nav img{width:74px;height:49px;display:block;object-fit:cover}
+#stage{position:relative}
+#screen{display:block;width:100%}
+#screen:focus-visible{outline:3px double #fff;outline-offset:-5px}
+canvas{width:100%;height:auto;display:block;aspect-ratio:16/9}
+#bar,#more,.adjust,#actions{display:flex;gap:12px;align-items:center}
+#bar{padding-block:4px;border-bottom:1px solid var(--rule);font-size:14px}
+#bar button{flex:none}
+#bar svg{width:19px;height:19px}
+#clock{font:13px var(--font-mono,monospace);white-space:nowrap;font-variant-numeric:tabular-nums}
+input[type=range]{appearance:none;flex:1;margin:0;width:0;min-width:30px;height:44px;background:linear-gradient(to right,currentColor var(--fill,0%),var(--rule) var(--fill,0%)) center/100% 2px no-repeat}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:currentColor}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:currentColor}
+@media(forced-colors:active){input[type=range]{appearance:auto}}
+#more{gap:32px;flex-wrap:wrap;padding-top:6px}
+.adjust{min-width:210px;flex:1;font-size:14px}
+.adjust label,output{white-space:nowrap}
+output{font-variant-numeric:tabular-nums;font-weight:600;min-width:60px;text-align:right}
+p{margin:3px 0}
+#answer{font-size:15px;line-height:1.65}
+#actions{font-size:13px;color:var(--sub);flex-wrap:wrap}
+#explain{margin-right:auto}
+#logic{font-size:14px;color:var(--sub);padding-bottom:12px}
+#logic p{margin:.48em 0}
+table{font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse;width:100%;color:var(--foreground,CanvasText)}
+caption{text-align:left;padding-block:6px}
+td,th{padding:6px 2px;text-align:right;border-top:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left}
+#tip{position:absolute;left:4%;bottom:6%;background:#fff;color:#15151b;border-radius:5px;padding:7px 12px;pointer-events:none;font-size:14px;box-shadow:0 1px 12px #0004;max-width:92%}
+#pick{max-width:100%;min-height:47px}
+@container(max-width:640px){nav{gap:10px;margin-bottom:10px}nav button{display:flex;flex-direction:column;gap:6px;padding-bottom:6px;font-size:13px}nav img{width:100%;height:14cqw}#bar,#more{gap:5px}#more{row-gap:0}.adjust{min-width:235px}#actions{gap:9px}#answer{font-size:14px}#tip{font-size:12px;padding:4px 7px}#clock{font-size:12px}#bar button{font-size:13px}}
+#experiment summary{line-height:44px;font-weight:600;font-size:14px}
+#challenge{text-decoration:underline;text-underline-offset:4px;font-weight:600;text-align:left}
+@container(max-width:375px){nav button{font-size:12px}#bar{gap:4px}#clock{font-size:11px}#bar button{gap:3px;font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+  <div id="importer" hidden><label for="pick">一次选中配套目录 objects 中的 9 张图片，即可离线试看。</label><input id="pick" type="file" accept=".png,.jpg" multiple></div>
+  <p role="status" id="status">正在准备短片…</p>
+  <div id="viewer" hidden>
+    <nav aria-label="选一条短片">
+      <button data-film="dining"><img alt="">餐桌怎么摆</button>
+      <button data-film="mix"><img alt="">转化率怎么查</button>
+      <button data-film="stay"><img alt="">报销怎么算</button>
+    </nav>
+    <div id="stage">
+      <button id="screen" aria-label="播放短片"><canvas id="film" width="1920" height="1080">餐厅试摆、客群变化和差旅制度示例</canvas></button>
+      <span id="tip" hidden></span>
+    </div>
+    <div id="bar">
+      <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path id="symbol" d="M6 3L21 12 6 21Z"/></svg><span id="action">播放</span></button>
+      <input id="seek" type="range" min="0" max="1199" value="0" step="1" aria-label="进度，方向键逐帧查看">
+      <span id="clock"></span>
+      <button id="sound" title="静音" aria-label="静音" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9H7L12 5V19L7 15H3Z"/><path id="wave" d="M16 8Q20 12 16 16 M19 5Q26 12 19 19"/></svg></button>
+      <button id="result">看结果</button>
+    </div>
+    <button id="challenge" hidden></button>
+    <details id="experiment">
+      <summary id="adjustTitle">换个条件试试</summary>
+      <div id="more"></div>
+      <p id="answer" aria-live="polite"></p>
+      <div id="actions">
+        <button id="explain" aria-controls="logic" aria-expanded="false">怎么算的？</button>
+        <button id="reset">恢复示例</button>
+        <button id="save">保存参数</button>
+      </div>
+      <div id="logic" hidden></div>
+    </details>
+  </div>
+</main>
+<script id="seed" type="application/json">null</script>
+<script src="score.js"></script>
+<script src="films.js"></script>
+<script>
+'use strict';
+(()=>{
+  const el=id=>document.getElementById(id);
+  const seed=JSON.parse(el('seed').textContent),files=el('pick'),status=el('status');
+  const surface=el('film'),seek=el('seek'),tip=el('tip'),sound=el('sound');
+  const options=Object.fromEntries(Object.keys(Series.fields).map(name=>[name,Series.story(name)]));
+  const first=seed?Series.parse(seed.series):options.dining;
+  options[first.film]=first;
+  const assets={},cache=new Map();
+  const time=n=>'0:'+String(Math.floor(n)).padStart(2,'0');
+  const fill=slider=>slider.style.setProperty('--fill',100*(slider.value-slider.min)/(slider.max-slider.min)+'%');
+  let active,clip,frame=null,playing=false,muted=false,session=0,request=0,audio,src,gain;
+  const experiment=el('experiment'),challenge=el('challenge');
+  let inspecting=false;
+  function nextTrial(){
+    const v=options[active].values;
+    if(active==='dining'){
+      const value=v.room===310?325:310;
+      return ['room',value,`净宽换成 ${value} cm，还能留够过道吗？`];
+    }
+    if(active==='mix'){
+      const value=v.share===80?20:80;
+      return ['share',value,`老客占 ${value}%，总转化率会怎样？`];
+    }
+    const value=v.start===32?31:32;
+    return ['start',value,`改成 ${Series.date(value)} 入住，金额还一样吗？`];
+  }
+  function show(n){
+    inspecting=false;frame=n;clip.draw(n??clip.poster);seek.value=n??0;fill(seek);
+    challenge.hidden=n!==clip.frames-1;
+    if(!challenge.hidden){challenge.textContent=nextTrial()[2];advice(true)}
+    const elapsed=(n??0)/clip.fps;
+    el('clock').textContent=time(n===clip.frames-1?clip.frames/clip.fps:elapsed)+' / '+time(clip.frames/clip.fps);
+    seek.setAttribute('aria-valuetext',elapsed.toFixed(2)+' 秒');
+    tip.hidden=true;
+  }
+  function controls(){
+    const ended=frame===clip?.frames-1;
+    const action=playing?'暂停':inspecting&&(!frame||ended)?'从头看':ended?'重播':frame?'继续':'播放';
+    el('action').textContent=action;
+    el('symbol').setAttribute('d',playing?'M5 4H10V20H5Z M14 4H19V20H14Z':'M6 3L21 12 6 21Z');
+    el('screen').setAttribute('aria-label',action+Series.titles[active]);
+  }
+  function stop(){
+    ++session;playing=false;cancelAnimationFrame(request);
+    if(src){src.stop();src.disconnect();src=null}
+    controls();
+  }
+  async function toggle(){
+    if(playing)return stop();
+    const current=++session;
+    playing=true;controls();
+    if(frame===null||frame===clip.frames-1)show(0);
+    else if(inspecting)show(frame);
+    experiment.open=false;
+    let now=()=>performance.now()/1000, origin=now()-frame/clip.fps;
+    function tick(){
+      if(current!==session)return;
+      const index=Math.floor((now()-origin)*clip.fps);
+      if(index>=clip.frames){show(clip.frames-1);stop();return}
+      if(index>frame)show(index);
+      request=requestAnimationFrame(tick);
+    }
+    tick();
+    if(muted||sound.disabled)return;
+    try{
+      if(!audio){audio=new AudioContext();gain=audio.createGain();gain.connect(audio.destination)}
+      await audio.resume();if(current!==session)return;
+      if(!cache.has(active)){
+        const pcm=clip.sound(48000),buf=audio.createBuffer(1,pcm.length,48000);
+        buf.copyToChannel(pcm,0);cache.set(active,buf);
+      }
+      gain.gain.cancelScheduledValues(0);gain.gain.value=muted?0:1;
+      src=audio.createBufferSource();src.buffer=cache.get(active);src.connect(gain);
+      now=()=>audio.currentTime;origin=now()-frame/clip.fps;
+      src.start(0,frame/clip.fps);
+    }catch{
+      if(session!==current)return;
+      src=null;status.textContent='此环境不支持声音，请打开 MP4 听原声。';sound.disabled=true;
+    }
+  }
+  function advice(inspect){
+    const v=options[active].values,logic=el('logic');logic.replaceChildren();
+    function paragraph(text){const p=document.createElement('p');p.textContent=text;logic.append(p)}
+    let prompt,result;
+    if(active==='dining'){
+      const d=Series.layout(v);
+      prompt='把椅子拉开后，还有人能从背后走过去吗？改一改自家的尺寸。';
+      result=d.need?`左移 ${d.shift} cm 后，过道侧仍差 ${d.need} cm。试试减小桌宽或柜深。`:
+        `${d.shift?'餐桌往左移 '+d.shift+' cm':'餐桌不必移动'}，过道侧留 ${d.clear} cm，另一侧留 ${d.far} cm。`;
+      paragraph(`净宽 ${d.room} − 柜深 ${d.cabinet} − 桌宽 90 − 原左侧 110 = 右侧 ${d.near} cm。按这组目标，房间至少需 ${d.minimum} cm。`);
+      paragraph('只考虑单侧通行。按 NKBA《Kitchen Planning Guidelines》第 8 条，从桌边量到柜门等最近障碍物，包含椅子。无人通过侧 32 英寸、走过侧 44 英寸，分别向上取整为 82、112 cm。柜深包括拉手。打开柜门和无障碍通行需要另算。');
+      paragraph('滑块按比例改变俯视图；透视镜头是 325 cm 宽、35 cm 深柜的示例。实际购买前，把桌边贴在地面上，拉开椅子试走。');
+    }else if(active==='mix'){
+      const a=Series.customers(80,true),b=Series.customers(80),c=Series.customers(v.share);
+      prompt='两组转化率都涨了，整体一定会涨吗？拖动老客占比，看总数会不会反转。';
+      const delta=c.total-a.total;
+      result=`固定上期占比是 ${b.percent}%，按本期占比是 ${c.percent}%。对比上期 ${a.percent}%，${delta===0?'下单人数不变':(delta>0?'多 ':'少 ')+Math.abs(delta)+' 人下单'}。`;
+      paragraph('模拟数据，每期 1,000 位不重复访客，一人最多下单一次。固定占比是假设值，不是实测第三期；分解顺序会影响两项分别占多少。先复算，再查渠道或做对照实验，不能据此判定页面改动的因果效果。');
+      const table=document.createElement('table');table.createCaption().textContent='访客数 × 组内转化率 = 下单人数';
+      for(const [i,row] of [['情形','老客','新客','总计'],...[a,b,c].map((x,j)=>[['上期','固定占比','本期'][j],`${x.returning} × ${x.oldRate}% = ${x.a}`,`${x.fresh} × ${x.newRate}% = ${x.b}`,x.total])].entries()){
+        const tr=table.insertRow();row.forEach((label,j)=>{const td=document.createElement(i&&j?'td':'th');td.textContent=label;tr.append(td)});
+      }logic.append(table);
+    }else{
+      const s=Series.stay(v);
+      prompt='连住两晚。把第一晚从 5 月 31 日挪到 6 月 1 日，试试 AI 的答案。';
+      result=`逐晚可报 ${s.nights[0].paid} + ${s.nights[1].paid} = ${s.correct} 元。${s.excess?'按报销日算，多报了 '+s.excess+' 元。':'金额碰巧相同，按报销日选条款仍然不对。'}`;
+      paragraph('虚构差旅制度：逐晚按住宿日期核算。5 月每晚限 500 元，6 月 1 日起每晚限 650 元。每晚取实际房费和适用上限中的较小值，再求和。');
+      paragraph(`错误示范：用 6 月 20 日的报销日期选版本，两晚都按 650 元封顶，得到 ${s.guess} 元。这是预设的 AI 回答，没有连接真实系统。`);
+    }
+    el('answer').textContent=inspect?result:prompt;
+  }
+  // The result is a separate still, not a seek. Keep the film's bookmark intact.
+  function jump(){
+    stop();inspecting=true;tip.hidden=true;challenge.hidden=true;
+    experiment.open=true;clip.draw(Math.round(clip.result));
+    el('clock').textContent=frame&&frame!==clip.frames-1?'试算 · '+time(frame/clip.fps):'试算';
+    advice(true);controls();
+  }
+  experiment.ontoggle=()=>{
+    if(!experiment.open&&inspecting){show(frame);controls()}
+  };
+  challenge.onclick=()=>{
+    const [key,value]=nextTrial(),slider=el(key);
+    slider.value=value;slider.dispatchEvent(new Event('input'));slider.focus({preventScroll:true});
+  };
+  function select(name){
+    stop();active=name;clip=Series.create(surface,assets,options[name]);seek.max=clip.frames-1;
+    for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.dataset.film===name);
+    el('more').replaceChildren();
+    for(const [key,[title,min,max,step,,unit]] of Object.entries(Series.fields[name])){
+      const wrap=document.createElement('div');wrap.className='adjust';
+      const label=document.createElement('label'),slider=document.createElement('input'),out=document.createElement('output');
+      Object.assign(slider,{type:'range',min,max,step,id:key,value:options[name].values[key]});
+      label.htmlFor=key;label.textContent=title;out.setAttribute('for',key);
+      const update=()=>{
+        fill(slider);out.textContent=key==='start'?Series.date(+slider.value):slider.value+(unit==='%'?'':' ')+unit;
+        slider.setAttribute('aria-valuetext',out.textContent);
+      };
+      slider.oninput=()=>{
+        update();options[name]=Series.story(name,{...options[name].values,[key]:+slider.value});
+        clip=Series.create(surface,assets,options[name]);jump();
+      };
+      update();wrap.append(label,slider,out);el('more').append(wrap);
+    }
+    el('logic').hidden=true;el('explain').setAttribute('aria-expanded','false');
+    el('adjustTitle').textContent={dining:'按自家尺寸试摆',mix:'换个客群占比',stay:'改日期或房价再算'}[name];
+    experiment.open=false;show(null);advice(false);controls();
+  }
+  el('screen').onclick=el('play').onclick=toggle;
+  el('result').onclick=jump;
+  el('reset').onclick=()=>{options[active]=Series.story(active);select(active)};
+  el('explain').onclick=()=>{
+    const panel=el('logic');panel.hidden=!panel.hidden;el('explain').setAttribute('aria-expanded',!panel.hidden);
+  };
+  el('save').onclick=()=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(options[active],null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download=active+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  };
+  sound.onclick=()=>{
+    muted=!muted;sound.setAttribute('aria-pressed',muted);sound.title=muted?'开启声音':'静音';
+    el('wave').setAttribute('d',muted?'M16 9L22 15 M22 9L16 15':'M16 8Q20 12 16 16 M19 5Q26 12 19 19');
+    if(!muted&&playing&&!src){stop();toggle()}
+    else if(gain)gain.gain.setTargetAtTime(muted?0:1,audio.currentTime,.009);
+  };
+  seek.oninput=()=>{stop();show(Number(seek.value));controls()};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  surface.onpointermove=e=>{
+    tip.hidden=true;
+    const still=inspecting?Math.round(clip.result):Number(seek.value);
+    if(active!=='mix'||playing||still<478||still>890)return;
+    const rect=surface.getBoundingClientRect();
+    const col=Math.round(((e.clientX-rect.left)/rect.width*1600-109)/70),row=Math.round(((e.clientY-rect.top)/rect.height*900-126)/70);
+    if(col<0||col>9||row<0||row>9)return;
+    const {rows}=Series.composition(still/clip.fps,options.mix.values.share);
+    const old=row<rows;
+    tip.textContent=`${old?'老客':'新客'} · 每枚 10 位访客 · 全组 ${100*(old?rows:10-rows)} 人 · 转化 ${old?25:10}%`;
+    tip.hidden=false;
+  };
+  surface.onpointerleave=()=>{tip.hidden=true};
+  async function load(input){
+    try{
+      const local=new Map(Array.from(files.files,f=>[f.name,f]));
+      await Promise.all(Object.values(Series.files).flat().map(async f=>{
+        const pic=new Image();
+        if(!input&&(!local.has(f)||local.get(f).size>16*1024*1024))throw Error(`请检查 ${f}`);
+        pic.src=input?input.plates[f]:URL.createObjectURL(local.get(f));
+        try{
+          if(!pic.complete)await new Promise((ok,fail)=>{pic.onload=ok;pic.onerror=()=>fail(Error(`无法打开 ${f}`))});
+          if(!pic.naturalWidth)throw Error(`无法解码 ${f}`);
+          assets[f]=pic;
+        }finally{if(!input)URL.revokeObjectURL(pic.src)}
+      }));
+      for(const b of document.querySelectorAll('nav button')){
+        const key=b.dataset.film;
+        const pic=assets[{dining:'breakfast.jpg',mix:'switchboard.jpg',stay:'concierge.jpg'}[key]];
+        const tile=document.createElement('canvas');tile.width=240;tile.height=135;tile.getContext('2d').drawImage(pic,0,0,240,135);
+        b.firstElementChild.src=tile.toDataURL('image/jpeg',.9);b.onclick=()=>select(key);
+      }
+      el('viewer').hidden=false;el('importer').hidden=true;status.textContent='';select(first.film);
+    }catch(e){el('importer').hidden=false;status.textContent=e.message;files.value=''}
+  }
+  files.onchange=()=>load(null);
+  if(seed)load(seed);else{el('importer').hidden=false;status.textContent=''}
+})();
+</script>
+</body>
+</html>

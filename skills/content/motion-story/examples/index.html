@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>动手改一条讲解短片</title>
+<style>
+:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;font:14px/1.55 system-ui,'Microsoft YaHei',sans-serif;color:var(--foreground,CanvasText)}main{max-width:1060px;margin:0 auto}nav,.transport,.setting,.actions{display:flex;gap:10px;align-items:center}nav{margin:0 0 12px;gap:6px}button{font:inherit;white-space:nowrap;cursor:pointer;color:inherit;min-height:38px;padding:6px 13px;background:none;border:1px solid var(--border,#86868666);border-radius:var(--radius,8px)}button:hover{border-color:currentColor}button:active{transform:scale(.98)}nav button{flex:1;padding:6px 3px;font-weight:550}nav button[aria-pressed=true],#play{color:var(--background,Canvas);background:var(--foreground,CanvasText);border-color:transparent}#play{min-width:68px}button:focus-visible,input:focus-visible{outline:2px solid #3987e5;outline-offset:2px}canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--radius,9px)}.screen{position:relative}#tip{position:absolute;pointer-events:none;background:#142034;color:#fff;padding:6px 9px;border-radius:6px;font-size:13px;transform:translate(-50%,-100%);white-space:nowrap}output{font:13px/1.4 ui-monospace,Consolas,monospace;white-space:nowrap}.transport{margin:12px 0 8px}.setting{min-height:38px;font-size:14px}.setting output{font:bold 15px system-ui;min-width:82px;text-align:right}input[type=range]{min-width:0;flex:1;width:100%;cursor:pointer;accent-color:var(--primary,#3271ae);margin:0}#sound{padding:6px 10px}#note,#insight{margin:4px 0;line-height:1.6}#note,summary,small{color:inherit;opacity:.82}#insight{font-weight:600}details{margin-top:10px;border-top:1px solid var(--border,#85858555);padding:9px 0}summary{cursor:pointer}.actions{margin:10px 0;flex-wrap:wrap}code{font:13px ui-monospace,monospace;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}th,td{padding:6px 3px;border-bottom:1px solid var(--border,#8885)}th:first-child,td:first-child{text-align:left}#error{color:#b05820}#error:empty{display:none}@media(max-width:530px){nav button{font-size:12px;letter-spacing:-.5px}nav{gap:4px}body{font-size:13px}.transport{gap:7px}button{padding:5px 9px}#play{min-width:50px}#sound{padding:5px 7px}output{font-size:12px}.setting output{min-width:70px;font-size:13px}.setting{font-size:13px}table{font-size:12px}}@media(prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+<main>
+<nav id="topics" aria-label="选一条短片"></nav>
+<div class="screen"><canvas id="movie" width="1920" height="1080" aria-label="讲解短片"></canvas><span id="tip" hidden></span></div>
+<div class="transport"><button id="play">播放</button><input type="range" min="0" step="1" id="seek" aria-label="移动时间线"><output id="time"></output><button id="sound" aria-pressed="true">有声</button></div>
+<div class="setting"><label id="parameter" for="value"></label><input id="value" type="range"><output id="measure"></output></div>
+<p id="insight" aria-live="polite"></p><p id="note"></p>
+<details id="numbers" hidden><summary>查看转化明细</summary><table><thead><tr><th>情景</th><th>老客购买/访客</th><th>新客购买/访客</th><th>合计</th></tr></thead><tbody></tbody></table></details>
+<details id="transfer"><summary>保存与二次创作</summary>
+<div class="actions"><button id="savePage">另存可编辑单页</button><button id="saveJson">保存工程</button><button id="open">打开工程</button><button id="reset">重置参数</button></div>
+<small>单页可以直接转给别人。要做成视频，把 JSON 放进源码目录，按说明配置环境后运行下方命令。</small><div><code id="command"></code></div>
+<input type="file" accept=".json,application/json" id="upload" hidden>
+</details><p id="error" role="alert"></p>
+</main>
+<script src="scenes.js"></script>
+<script id="seed" type="application/json">null</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),screenCanvas=el('movie'),seek=el('seek'),value=el('value');
+const blank=document.documentElement.cloneNode(true);
+const external=blank.querySelector('script[src="scenes.js"]');
+if(external){external.removeAttribute('src');external.textContent=String(defineScenes)+'\nconst Scenes=defineScenes();'}
+let film,project,frame,run,context,muted=false,fromStart=true;
+const choices=new Map();
+const prefersStill=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(f){
+  frame=Math.max(0,Math.min(film.frames-1,Math.round(f)));film.draw(frame);seek.value=frame;
+  el('time').textContent=(frame/film.fps).toFixed(1)+' / '+(film.frames/film.fps)+' s';el('tip').hidden=true;
+}
+function pause(){
+  if(run){cancelAnimationFrame(run.request);run.voice?.stop();run=null}
+  el('play').textContent=frame===film?.frames-1?'重播':'播放';
+}
+async function play(){
+  if(run){pause();return}
+  const track=run={};
+  if(fromStart || frame===film.frames-1)draw(0);
+  fromStart=false;el('play').textContent='暂停';
+  let now=()=>performance.now()/1000;
+  const offset=frame/film.fps;
+  if(!muted){
+    try{
+      context??=new AudioContext();await context.resume();if(run!==track)return;
+      const pcm=film.sound(48000),buffer=context.createBuffer(1,pcm.length,48000);buffer.copyToChannel(pcm,0);
+      track.voice=context.createBufferSource();track.voice.buffer=buffer;track.voice.connect(context.destination);track.voice.start(0,offset);
+      now=()=>context.currentTime;
+    }catch{muted=true;showSound()}
+  }
+  if(run!==track)return;
+  const start=now();
+  function tick(){
+    if(run!==track)return;
+    draw((offset+now()-start)*film.fps);
+    if(frame===film.frames-1)pause();else track.request=requestAnimationFrame(tick);
+  }
+  tick();
+}
+function showSound(){el('sound').textContent=muted?'静音':'有声';el('sound').setAttribute('aria-pressed',String(!muted))}
+el('sound').onclick=()=>{const running=!!run;pause();muted=!muted;showSound();if(running)play()};
+el('play').onclick=play;
+seek.oninput=()=>{pause();fromStart=false;draw(+seek.value)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+function notes(id,v){
+  const a=Scenes.shadeAt(v,30),b=Scenes.shadeAt(v,70),rule=Scenes.rule(v),mix=Scenes.breakdown(v);
+  if(id==='shade')return `太阳高度角从 30° 升至 70°，遮住的窗高从 ${a.percent}% 增至 ${b.percent}%。`;
+  if(id==='policy')return `按入住日应选 ${rule.ref} 版，住宿上限为 ${rule.amount} 元 / 晚。`;
+  if(id==='circle')return `半径 ${v} cm，面积为 ${v===1?'':v*v}π cm²，约 ${(Math.PI*v*v).toFixed(2)} cm²。`;
+  const body=el('numbers').querySelector('tbody');body.replaceChildren();
+  mix.forEach((m,i)=>{const tr=body.insertRow();for(const item of [['上期','结构不变','本期'][i],`${m.oldBuyers} / ${m.repeat}`,`${m.newBuyers} / ${m.fresh}`,`${m.rate}%`])tr.insertCell().textContent=item});
+  return `上期 17%。若客群占比不变，本期应为 22%；按所选占比，本期为 ${mix[2].rate}%。`;
+}
+function select(data,autoplay=false){
+  const next=Scenes.parse(data),{example:id,value:v}=next,spec=Scenes.catalog[id];
+  pause();film=Scenes.create(screenCanvas,next);project=next;choices.set(id,v);
+  for(const btn of el('topics').children)btn.setAttribute('aria-pressed',String(btn.dataset.id===id));
+  el('parameter').textContent=spec.control;value.min=spec.min;value.max=spec.max;value.step=spec.step;value.value=v;
+  el('measure').textContent=spec.format(v);value.setAttribute('aria-valuetext',spec.format(v));
+  el('note').textContent=spec.note;el('insight').textContent=notes(id,v);el('error').textContent='';
+  el('numbers').hidden=id!=='mix';el('command').textContent=`node render.mjs ${id}.json ${id}.mp4`;
+  screenCanvas.setAttribute('aria-label',spec.label+'。'+el('insight').textContent);
+  seek.max=film.frames-1;fromStart=true;draw(film.poster);el('play').textContent='播放';
+  if(autoplay&&!prefersStill)play();
+}
+for(const [id,spec] of Object.entries(Scenes.catalog)){
+  const button=document.createElement('button');button.dataset.id=id;button.textContent=spec.label;
+  button.onclick=()=>select(Scenes.project(id,choices.get(id)),true);el('topics').append(button);
+}
+value.oninput=()=>select(Scenes.project(project.example,+value.value));
+el('reset').onclick=()=>select(Scenes.project(project.example));
+function inspect(e){
+  const tip=el('tip');tip.hidden=true;
+  if(run||project.example!=='mix')return;
+  const box=screenCanvas.getBoundingClientRect(),x=1280*(e.clientX-box.left)/box.width,y=720*(e.clientY-box.top)/box.height;
+  const left=x<640,start=left?72:698,col=Math.floor((x-start)/25.85),row=Math.floor((y-337)/25);
+  if(col<0||col>=20||row<0||row>=5||(!left&&frame<film.fps*5.3))return;
+  const state=Scenes.mixStage(frame/film.fps,project.value),group=left?state.left:state.right;
+  const isOld=col*5+row<group.share;
+  tip.textContent=(isOld?'老客 ':'新客 ')+(isOld?group.oldBuyers:group.newBuyers)+' 人购买 / '+(isOld?group.repeat:group.fresh)+' 人';
+  tip.style.left=`${Math.min(box.width-91,Math.max(91,e.clientX-box.left))}px`;tip.style.top=`${e.clientY-box.top-10}px`;tip.hidden=false;
+}
+screenCanvas.onpointermove=inspect;screenCanvas.onpointerdown=inspect;screenCanvas.onpointerleave=()=>el('tip').hidden=true;
+function download(text,ext,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=project.example+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+el('saveJson').onclick=()=>download(JSON.stringify(project,null,2),'json','application/json');
+el('savePage').onclick=()=>{blank.querySelector('#seed').textContent=JSON.stringify(project);download('<!doctype html>\n'+blank.outerHTML,'html','text/html;charset=utf-8')};
+el('open').onclick=()=>el('upload').click();
+el('upload').onchange=async()=>{const file=el('upload').files[0];el('upload').value='';if(!file)return;
+  try{if(file.size>8192)throw Error();select(JSON.parse(await file.text()))}catch{el('error').textContent='请检查 JSON 格式、短片名称和参数范围。'}};
+select(JSON.parse(el('seed').textContent)??Scenes.project('shade'));
+</script>
+</html>

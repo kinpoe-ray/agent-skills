@@ -1,0 +1,15 @@
+node_modules/
+*.mp4
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.html
+!index.html
+*.json
+!package.json
+!package-lock.json
+!examples/*.json
+.env*
+.DS_Store
+out/

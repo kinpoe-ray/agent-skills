@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>光的尺度 · 挑檐与阳光</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,CanvasText);font:15px/1.5 var(--font-sans,system-ui,sans-serif)}
+main{max-width:1200px;margin:auto;container-type:inline-size}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button{background:none;border:0;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 5px;white-space:nowrap}
+button:hover{color:var(--primary,currentColor);text-decoration:underline;text-underline-offset:5px}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ring,currentColor);outline-offset:-2px}
+#screen{display:block;width:100%;padding:0}
+#screen:focus-visible{outline-color:white;outline-offset:-4px;box-shadow:inset 0 0 0 6px black}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
+#bar,#watch,#study,nav{display:flex;align-items:center;gap:8px}
+#bar{gap:24px;padding-block:7px;font-size:14px}
+#watch,#study{flex:1;min-width:0}
+#play{font-weight:600;min-width:66px}
+svg{width:19px;height:19px;fill:currentColor;flex:none}
+input[type=range]{flex:1;width:0;min-width:36px;height:44px;margin:0;appearance:none;--rail:color-mix(in srgb,currentColor 32%,transparent);--thumb:light-dark(#b23f17,#fa8852);background:linear-gradient(to right,currentColor var(--fill,0%),var(--rail) var(--fill,0%)) center / 100% 2px no-repeat}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:var(--thumb)}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--thumb)}
+@media (forced-colors:active){input[type=range]{appearance:auto}}
+nav{gap:12px}
+nav button{position:relative}
+nav button[aria-pressed=true]{font-weight:650}
+nav button[aria-pressed=true]::after{content:"";position:absolute;bottom:1px;left:5px;right:5px;height:2px;background:currentColor}
+#clock,output{font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock{font:13px var(--font-mono,monospace)}
+label,output,#notice{font-size:14px}
+#readout{text-align:right;min-width:125px}
+#choose{display:grid;gap:12px;padding-block:20px}
+#notice{margin:0;overflow-wrap:anywhere}
+#notice:not(:empty){padding-block:12px}
+@container (max-width:620px){#bar{flex-direction:column;gap:0;align-items:stretch}nav{justify-content:space-between}#watch,#study{gap:6px}#readout{min-width:101px}}
+</style>
+</head>
+<body>
+<main aria-label="光的尺度">
+  <div id="choose" hidden>
+    <label for="files">选择同一次渲染的六张 JPG 和 geometry.json。可一次选中七个文件。</label>
+    <input type="file" id="files" multiple accept=".jpg,.json">
+  </div>
+  <p id="notice" role="status">正在准备画面…</p>
+  <div id="player" hidden>
+    <button id="screen" aria-label="播放光的尺度"><canvas id="picture" width="1920" height="1080">光的尺度：挑檐在不同太阳高度下如何遮住窗户。</canvas></button>
+    <div id="bar">
+      <div id="watch">
+        <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="symbol" d="M6 3L21 12 6 21Z"/></svg><span id="action">播放</span></button>
+        <input type="range" min="0" value="0" step="1" id="seek" aria-label="短片进度，方向键逐帧查看">
+        <span id="clock"></span>
+        <button id="sound" aria-label="静音" aria-pressed="false" title="静音"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="fill:none"><path d="M3 9H7L12 5V19L7 15H3Z"/><path id="wave" d="M16 8Q20 12 16 16 M19 5Q26 12 19 19"/></svg></button>
+      </div>
+      <div id="study" hidden>
+        <label for="angle">太阳高度角</label>
+        <input id="angle" type="range" min="30" max="70" step="0.1" value="50">
+        <output id="readout" for="angle"></output>
+      </div>
+      <nav aria-label="选择观看方式">
+        <button id="film" aria-pressed="true">空间版</button>
+        <button id="diagram" aria-pressed="false">图解版</button>
+        <button id="manual" aria-pressed="false">调太阳</button>
+      </nav>
+    </div>
+  </div>
+</main>
+<script id="seed" type="application/json">null</script>
+<script src="light.js"></script>
+<script src="../examples/scenes.js"></script>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const notice=byId('notice'), files=byId('files'), picture=byId('picture');
+const seek=byId('seek'), angle=byId('angle'), play=byId('play'), sound=byId('sound');
+const embedded=JSON.parse(byId('seed').textContent);
+
+async function start(input){
+  const fileSet=new Map(Array.from(files.files,f=>[f.name,f]));
+  function file(name,limit){
+    const item=fileSet.get(name);
+    if(!item || item.size>limit)throw Error(`请检查 ${name} 是否齐全且大小合适。`);
+    return item;
+  }
+  const depth=Daylight.depthOf(input ? input.depth : JSON.parse(await file('geometry.json',1024).text()).depth);
+  const plates={};
+  await Promise.all(Daylight.names.map(async name=>{
+    const photo=new Image();
+    photo.src=input ? input.plates[name] : URL.createObjectURL(file(name+'.jpg',16*1024*1024));
+    try{await photo.decode();plates[name]=photo}
+    catch{throw Error(`无法读取 ${name}.jpg`)}
+    finally{if(!input)URL.revokeObjectURL(photo.src)}
+  }));
+  const shots={film:Daylight.create(picture,plates,depth)};
+  if(depth%Scenes.catalog.shade.step===0) shots.diagram=Scenes.create(picture,Scenes.project('shade',depth));
+  byId('diagram').hidden=!shots.diagram;
+  byId('choose').hidden=true;
+  byId('player').hidden=false;
+  notice.textContent='';
+  const positions={film:null,diagram:null}, buffers=new Map();
+  let mode='film',film=shots.film,playing=false,request=0,token=0;
+  let context,source,gain,muted=false;
+  const format=seconds=>'0:'+String(Math.floor(seconds)).padStart(2,'0');
+  function controls(){
+    const action=playing?'暂停':positions[mode]===film.frames-1?'重播':'播放';
+    byId('symbol').setAttribute('d',playing?'M5 4H10V20H5Z M14 4H19V20H14Z':'M6 3L21 12 6 21Z');
+    byId('action').textContent=action;
+    byId('screen').setAttribute('aria-label',mode==='manual'?'日照剖面':action+byId(mode).textContent);
+  }
+  function show(frame){
+    const poster=film.poster??Math.round(8.7*Daylight.beat*film.fps);
+    positions[mode]=frame;
+    seek.value=frame??0;
+    seek.style.setProperty('--fill',100*seek.value/seek.max+'%');
+    film.draw(frame??poster);
+    byId('clock').textContent=format((frame??0)/film.fps)+' / '+format(film.frames/film.fps);
+    seek.setAttribute('aria-valuetext',`${((frame??0)/film.fps).toFixed(2)} 秒`);
+  }
+  function pause(){
+    ++token;playing=false;cancelAnimationFrame(request);
+    if(source){source.stop();source.disconnect();source=null}
+    controls();
+  }
+  async function toggle(){
+    if(playing)return pause();
+    const run=++token;
+    playing=true;controls();
+    const first=positions[mode]===film.frames-1 ? 0 : positions[mode]??0;
+    let now=()=>performance.now()/1000;
+    let startTime=now()-first/film.fps;
+    function tick(){
+      if(run!==token)return;
+      const n=Math.max(first,Math.floor((now()-startTime)*film.fps));
+      if(n>=film.frames){show(film.frames-1);pause();return}
+      if(n!==positions[mode])show(n);
+      request=requestAnimationFrame(tick);
+    }
+    // Some embedded viewers leave resume() pending indefinitely. The film can still play.
+    tick();
+    if(muted)return;
+    try{
+      if(!context){
+        context=new AudioContext();gain=context.createGain();gain.connect(context.destination);
+      }
+      await context.resume();
+      if(run!==token)return;
+      if(!buffers.has(film)){
+        const pcm=film.sound(48000),buffer=context.createBuffer(1,pcm.length,48000);
+        buffer.copyToChannel(pcm,0);buffers.set(film,buffer);
+      }
+      gain.gain.value=muted?0:1;
+      source=context.createBufferSource();source.buffer=buffers.get(film);source.connect(gain);
+      const offset=positions[mode]/film.fps;
+      source.start(0,offset);
+      now=()=>context.currentTime;
+      startTime=now()-offset;
+    }catch{
+      if(run!==token)return;
+      source=null;
+      notice.textContent='当前环境无法播放声音，已切换为静音预览。';sound.disabled=true;
+    }
+  }
+  function explore(){
+    const a=Number(angle.value),m=Daylight.measure(depth,a);
+    film.draw(0,a);
+    angle.style.setProperty('--fill',100*(a-angle.min)/(angle.max-angle.min)+'%');
+    byId('readout').textContent=`${a}° · 遮住 ${m.percent}%`;
+    angle.setAttribute('aria-valuetext',`${a} 度，遮住窗高的 ${m.percent}%`);
+  }
+  function select(which){
+    pause();mode=which;
+    const manual=mode==='manual';
+    film=manual ? shots.film : shots[mode];
+    for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.id===mode);
+    byId('watch').hidden=manual;byId('study').hidden=!manual;byId('screen').disabled=manual;
+    if(manual)explore();
+    else{seek.max=film.frames-1;show(positions[mode])}
+    controls();
+  }
+  play.onclick=byId('screen').onclick=toggle;
+  seek.oninput=()=>{pause();show(Number(seek.value));controls()};
+  angle.oninput=explore;
+  sound.onclick=()=>{
+    muted=!muted;
+    if(!muted && playing && !source){pause();toggle()}
+    else if(gain)gain.gain.setTargetAtTime(muted?0:1,context.currentTime,.008);
+    sound.setAttribute('aria-pressed',muted);
+    sound.title=muted?'打开声音':'静音';
+    byId('wave').setAttribute('d',muted?'M16 9L22 15 M22 9L16 15':'M16 8Q20 12 16 16 M19 5Q26 12 19 19');
+  };
+  for(const b of document.querySelectorAll('nav button'))b.onclick=()=>select(b.id);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+  select('film');
+}
+function openSet(input){
+  files.disabled=true;
+  start(input).catch(err=>{
+    byId('choose').hidden=false;files.value='';notice.textContent=err.message;
+  }).finally(()=>{files.disabled=false});
+}
+files.onchange=()=>openSet(null);
+if(embedded)openSet(embedded);
+else{notice.textContent='';byId('choose').hidden=false}
+</script>
+</body>
+</html>
