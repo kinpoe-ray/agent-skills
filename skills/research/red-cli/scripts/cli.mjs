@@ -204,6 +204,14 @@ async function batch(config, urls, html, manifest) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  if (command === 'app' || command === 'skill') {
+    const { runCreator } = await import('./creator.mjs');
+    return runCreator(command, args);
+  }
+  if (command === 'official') {
+    const { runOfficial } = await import('./official.mjs');
+    return runOfficial(args);
+  }
   if (command === 'setup') {
     const { values } = parseArgs({ args, options });
     if (!values.target) throw new Error('请用 --target local|notion|both 选择默认保存位置');
@@ -227,6 +235,10 @@ async function main() {
   if (command === 'doctor') return runDoctor(args);
   if (command !== 'save') {
     console.log(`red-cli · KPR 小红书盘点与归档（无需安装：在技能目录执行 node red-cli <命令>）
+red-cli app --help    创作者 Beta：构建、查询、上传、预览和送审
+red-cli skill --help  创作者 Beta：标签和交互发布（正式环境）
+red-cli official list [--json]  只列本机官方组件
+red-cli official check [--offline | --creator] [--baseline <上次检查.json>] [--json]  检查更新，--creator 另读 Ego 已登录的后台
 red-cli setup --target local|notion|both [--dir <目录>] [--database <数据库链接或ID>]
 red-cli profile --file <JSON或-> [--user <作者ID或主页>] [--out <新文件>] [--target local] [--dir <目录>]
 red-cli profile --links <分享文案文件或-> [--user <作者ID或主页>] [--out <新文件>] [--target local] [--dir <目录>]

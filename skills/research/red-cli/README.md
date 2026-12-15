@@ -18,6 +18,35 @@ npx skills add kinpoe-ray/agent-skills --skill red-cli
 
 这是原 `kpr-xhs-saver` 的升级版。Claude Code 用 `/red-cli`，Codex 用 `$red-cli`。无需安装同名全局命令。旧的 `node scripts/cli.mjs`、`node scripts/doctor.mjs` 入口在新目录中仍可用。配置目录和 Cloudinary 媒体前缀保持原名，无需搬迁归档。
 
+## 创作者 Beta
+
+这是第三方适配器，连接小红书正式环境。使用已安装的官方工具，不附带官方源码，不自动安装。原有笔记命令不依赖这些组件。
+
+```sh
+node red-cli app --help
+node red-cli skill --help
+node red-cli app build --dir "./dist" --out "./tool.zip"
+```
+
+支持查询小工具、静态目录打包、上传、扫码预览、送审和 Skill 交互发布。小工具写入默认只生成计划。送审还需同一草稿的预览回执和本人明确批准。Skill 提交只接受交互终端确认。当前不支持修改线上资料。见[安装前提、命令和确认流程](references/creator.md)。
+
+## 检查官方组件更新
+
+```sh
+node red-cli official list
+node red-cli official check
+node red-cli official check --creator --json
+```
+
+`list` 和 `check --offline` 只查本机。普通 `check` 用 curl 查询 npm 的 `latest` 和 GitHub 公开库的 `main`。它不会登录小红书。小工具打包、管理和 Skill 上传这三个创服版 Skill 必须另查后台；公开版有相似功能不代表可以替换。
+
+`--creator` 仅在你允许使用当前 Ego Lite 登录态时使用。需要 `ego-browser`、curl 和 Python 3（Windows 用 `python`，其他平台用 `python3`）。它在独立空间读取两个创作入口，只下载口令中允许的公开地址，在内存核对 ZIP，不执行口令、登录、选择上传文件或更新组件。页面、权限或工具不兼容时会提示核对失败。使用前先确认 Ego 已登录目标创作者账号。该选项与作者盘点会话无关。
+
+- 本机检查范围是两个用户级技能目录和一个 npm 前缀。默认前缀是 `LOCALAPPDATA` 下的 `xhs-official-skills/npm-prefix`，无该变量时改用用户主目录。可用 `RED_CHECK_PREFIX` 指定 npm 前缀。未发现不代表全盘未安装。
+- npm 只比版本号，不把 Beta 当正式版。GitHub 比 `red-minitool/minitool-public-skill` 中 `minitool-cli`、`minitool-h5-builder`、`minitool-official-publish-bar` 的文件内容，不代表已绑定项目锁或 `main` 没有测试版。创服版按相对路径和文件 SHA-256 比较。没有可靠版本顺序时只报内容不同。
+- `--json` 分宿主输出 `rows`，`conflicts` 提醒同名但内容不同的副本。`--baseline <文件>` 可传入上回的 JSON，只用同来源、同宿主且上回核对一致的 Skill 作为参照。`localChanged` 和 `upstreamChanged` 分别表示本机和远端相对该参照有变化。基线不会自动保存或覆盖。
+- 退出码 1 表示参数或输入错误，2 表示有来源或文件核对失败。0 表示检查已结束，仍需阅读各项的未确认、冲突或差异提示。检查本身不安装或发布。
+
 ## 先核对，再保存
 
 **第一步：选择清单来源。** 下面两种都不用登录。读取作者主页需[单独授权](#可选的作者主页盘点)。 以下示例都核对一个已有本地目录。只想生成清单时去掉 `--target local --dir "<目录绝对路径>"`。如果已配置默认本地目录，保留 `--target local` 即可。有自定义 `--notes` 等规则时，核对与保存应使用相同参数。
@@ -143,4 +172,4 @@ Windows 使用 `%APPDATA%\kpr-xhs-saver`，macOS 和 Linux 默认使用 `~/.conf
 
 感谢 [Swagee4499](https://github.com/Swagee4499) 在 [PR #1](https://github.com/kinpoe-ray/agent-skills/pull/1) 提供清单、按 ID 归档和离线测试实现。按 [Issue #2](https://github.com/kinpoe-ray/agent-skills/issues/2) 将默认的纯 Node.js 流程和可选的主页盘点分开。
 
-在包含测试的源码目录运行 `node --test tests/profile.test.mjs`，可选桥接测试用 `python -I -B -X utf8 tests/profile_bridge_test.py -v`。在已准备的独立环境中还可用其 Python 运行 `-I -B -X utf8 tests/profile_installed.py -v`。测试使用临时目录、模拟网页和模拟云端响应，不需要真实账号。
+在包含测试的源码目录运行 `node --test tests/*.test.mjs`，可选桥接测试用 `python -I -B -X utf8 tests/profile_bridge_test.py -v`。在已准备的独立环境中还可用其 Python 运行 `-I -B -X utf8 tests/profile_installed.py -v`。测试使用临时目录、模拟网页和模拟云端响应，不需要真实账号。
