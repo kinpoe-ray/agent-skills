@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from office import LEGACY, READERS, read_office
+from pdf import markdown as pdf_markdown, read as read_pdf, reviews as pdf_reviews
 from setup_local import saved
 
 
@@ -29,58 +30,53 @@ def scrape(url):
     return data['markdown'], [str(warning)] if warning else [], meta.get('engine', 'local'), None
 
 
-def pdf_pages(blob, ocr):
-    try:
-        import pymupdf
-    except ImportError as exc:
-        raise ValueError('PDF 解析需要本地 PyMuPDF') from exc
-    pages, missing = [], []
+def _ocr_callable():
     engine = None
-    ocr_error = None
-    with pymupdf.open(stream=blob, filetype='pdf') as document:
-        if document.needs_pass:
-            raise ValueError('PDF 已加密，需提供可读取的授权副本')
-        for number, page in enumerate(document, 1):
+    error = None
+
+    def recognize(image):
+        nonlocal engine, error
+        if engine is None and error is None:
             try:
-                body = page.get_text(sort=True).strip()
-                method = '文字层'
-                if not body:
-                    if not ocr:
-                        raise ValueError('未检出文字层，OCR 已关闭')
-                    if engine is None and ocr_error is None:
-                        try:
-                            from rapidocr_onnxruntime import RapidOCR
-                            engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
-                        except Exception as exc:
-                            ocr_error = f'本地 OCR 不可用，请检查 rapidocr-onnxruntime 和模型（{exc}）'
-                    if ocr_error:
-                        raise ValueError(ocr_error)
-                    image = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
-                    lines, _ = engine(image.tobytes('png'))
-                    body = '\n'.join(line[1] for line in lines or []).strip()
-                    if not body:
-                        raise ValueError('本地 OCR 未识别出文字')
-                    method = '本地 OCR，引用前请核对原页'
+                from rapidocr_onnxruntime import RapidOCR
+                engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
             except Exception as exc:
-                missing.append(f'第 {number} 页：{exc}')
-                method, body = '缺页', '正文未提取。'
-            pages.append(f'## 第 {number} 页 · {method}\n\n{body}')
-    if not pages:
-        raise ValueError('PDF 无页面')
-    return '\n\n'.join(pages), missing
+                error = f'本地 OCR 不可用，请检查 rapidocr-onnxruntime 和模型（{exc}）'
+        if error:
+            raise ValueError(error)
+        lines, _ = engine(image)
+        return [line[1] for line in lines or []]
+
+    return recognize
+
+
+def asset_folder(output):
+    return output.with_name(f'{output.stem}.assets')
 
 
 def extract(args):
     parts = urlsplit(args.source)
     if parts.scheme in ('http', 'https'):
+        if args.pdf_images:
+            raise ValueError('--pdf-images 只能用于本地 PDF')
         if not parts.hostname or parts.username or parts.password:
             raise ValueError('请提供不含登录凭据的已授权来源')
-        return scrape(args.source)
+        body, notes, method, digest = scrape(args.source)
+        return body, notes, method, digest, []
     path = Path(args.source)
     blob = path.read_bytes()
     suffix = path.suffix.lower()
+    assets = []
     if suffix == '.pdf':
-        body, notes = pdf_pages(blob, args.ocr)
+        folder = asset_folder(args.output) if args.pdf_images else None
+        document = read_pdf(blob, pictures=args.pdf_images, ocr=_ocr_callable() if args.ocr else None)
+        body, notes = pdf_markdown(document, folder), [review.message for review in pdf_reviews(document)]
+        for page in document.pages:
+            assets += [(figure.file, figure.data) for figure in page.figures if figure.file]
+            if page.preview:
+                assets.append((page.preview.file, page.preview.data))
+    elif args.pdf_images:
+        raise ValueError('--pdf-images 只能用于本地 PDF')
     elif suffix in READERS:
         body, notes = read_office(blob, suffix)
     elif suffix in LEGACY:
@@ -91,7 +87,7 @@ def extract(args):
         raise ValueError(f'尚未支持此本地格式 {suffix}；可提供 DOCX、XLSX、PPTX、PDF 或 UTF-8 文本')
     if not body:
         raise ValueError('来源正文为空')
-    return body, notes, suffix[1:], hashlib.sha256(blob).hexdigest()
+    return body, notes, suffix[1:], hashlib.sha256(blob).hexdigest(), assets
 
 
 def main():
@@ -101,7 +97,9 @@ def main():
     parser.add_argument('--original', required=True, help='Reader-accessible reference for this exact revision')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--ocr', action='store_true')
+    parser.add_argument('--pdf-images', action='store_true')
     args = parser.parse_args()
+    args.ocr = args.ocr or args.pdf_images
     try:
         profile = saved()
         tools = profile.get('inventory', {})
@@ -118,7 +116,7 @@ def main():
                 python = paths.get('pdf')
             if python and Path(python).is_file() and Path(python) != Path(sys.executable):
                 return subprocess.run([python, __file__, *sys.argv[1:]]).returncode
-        body, notes, method, digest = extract(args)
+        body, notes, method, digest, assets = extract(args)
         label = '原件 SHA-256' if digest else '抓取正文 SHA-256'
         digest = digest or hashlib.sha256(body.encode()).hexdigest()
         status = '正文不完整或有解析提示' if notes else '已提取'
@@ -126,6 +124,14 @@ def main():
         if notes:
             headers.extend(f'- {note}' for note in notes)
         content = '\n\n'.join(headers + [body]) + '\n'
+        folder = asset_folder(args.output) if args.pdf_images else None
+        # Pictures are written before the Markdown, so both names must be free first.
+        if folder is not None and (args.output.exists() or folder.exists()):
+            raise ValueError('输出文件或同名 .assets 文件夹已存在，请换一个新的输出文件名')
+        if assets:
+            folder.mkdir()
+            for filename, data in assets:
+                (folder / filename).write_bytes(data)
         # A fresh output avoids mistaking an old success for the current run.
         with args.output.open('x', encoding='utf-8', newline='\n') as output:
             output.write(content)

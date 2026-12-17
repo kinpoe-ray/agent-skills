@@ -25,13 +25,13 @@ description: 将指定的 Office、PDF、文本、网页或工单附件提取为
 
 在实际运行环境检查 `firecrawl-local --version`。`FIRECRAWL_LOCAL_BIN` 可指定已安装的可执行文件。Linux、WSL 和 Windows 分别检查，网页抓取与本地 PDF 可用不同解释器。静态网页可设 `FIRECRAWL_LOCAL_BROWSER=never`，动态网页检查本环境的 Chrome/Chromium；Node 22+ 仅在使用 MCP 时需要。解析 PDF 需要 Python 3.9+ 和 PyMuPDF。可选 OCR 使用带本地模型的 `rapidocr-onnxruntime`。检查方式为用实际解释器导入依赖。
 
-从本 Skill 目录运行，给每次执行分配新的输出文件。任何 HTTP(S) 输入（含 PDF、Office 下载链接）均通过 `firecrawl-local scrape`，脚本强制 `FIRECRAWL_CLOUD=off`。禁止跟随正文中的链接扩展采集。磁盘 PDF 按页先取文字层，只有无文字层的页才使用 `--ocr`。本地 `.docx` 使用 python-docx，保留正文段落和表格行列；`.xlsx` 使用 openpyxl，保留工作表名及单元格坐标，公式标记待核对；`.pptx` 使用 python-pptx，保留幻灯片、对象、段落和表格位置。图像及其他附属内容可能需要人工核对。本地旧版 `.doc`、`.xls`、`.ppt` 分别需先另存为 `.docx`、`.xlsx`、`.pptx`，可追溯原件仍指向原提交。`.md`、`.txt` 采用 UTF-8。网络文档由 scrape 返回整篇 Markdown，如需逐页引用或遇到扫描件，再用授权取得的原件走磁盘 PDF 路径。
+从本 Skill 目录运行，给每次执行分配新的输出文件。任何 HTTP(S) 输入（含 PDF、Office 下载链接）均通过 `firecrawl-local scrape`，脚本强制 `FIRECRAWL_CLOUD=off`。禁止跟随正文中的链接扩展采集。磁盘 PDF 按页先取文字层，只有无文字层的页才使用 `--ocr`。含图片或批注的页面会在 Markdown 中产生 `image-unread` 核对提示并返回 2，原文正文保持不变；整页图片且文字层不少于 80 个非空白字符的页面视为可搜索扫描件，不提示也不导出。需要保存图片、批注和整页预览时加 `--pdf-images`，它会隐含启用 OCR，并在 Markdown 旁生成 `.assets` 文件夹。图片文字需要本地 `rapidocr-onnxruntime`；未配置时仍保存图片和批注，并标出 OCR 提示。本地 `.docx` 使用 python-docx，保留正文段落和表格行列；`.xlsx` 使用 openpyxl，保留工作表名及单元格坐标，公式标记待核对；`.pptx` 使用 python-pptx，保留幻灯片、对象、段落和表格位置。图像及其他附属内容可能需要人工核对。本地旧版 `.doc`、`.xls`、`.ppt` 分别需先另存为 `.docx`、`.xlsx`、`.pptx`，可追溯原件仍指向原提交。`.md`、`.txt` 采用 UTF-8。网络文档由 scrape 返回整篇 Markdown，如需逐页引用或遇到扫描件，再用授权取得的原件走磁盘 PDF 路径。
 
 ```sh
 python scripts/extract.py "$source" --source-id "$stable_key" --original "$reader_link" --output "$fresh_md"
 ```
 
-返回 0 表示成功。返回 2 时阅读已生成的 Markdown，逐页对照原件，记录缺页或抓取提示。可在新输出上加 `--ocr` 重试。OCR 结果必须核对条款数字、单位。返回 1 表示失败，记录来源和原因。失败或残缺结果不得替换已有完整条款。如需保留部分正文，标为待核查并列出缺页。
+返回 0 表示成功。返回 2 时阅读已生成的 Markdown，逐页对照原件，记录缺页、抓取提示或未读取的图片与批注。可在新输出上加 `--ocr` 或 `--pdf-images` 重试。OCR 结果必须核对条款数字、单位。加 `--pdf-images` 时，Markdown 与同名 `.assets` 文件夹成对交付；写入 Docs 只带文字和页码引用，不带图片，看图时回查原件。返回 1 表示失败，记录来源和原因。失败或残缺结果不得替换已有完整条款。如需保留部分正文，标为待核查并列出缺页。
 
 ## 写入与核验
 

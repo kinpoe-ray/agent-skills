@@ -8,7 +8,7 @@ async function jsonRequest(label, url, options) {
   if (!response.ok) {
     await response.body?.cancel();
     const wait = response.headers.get('retry-after');
-    throw new Error(`${label} HTTP ${response.status}${wait ? `，请在 ${wait} 秒后重试` : ''}`);
+    throw Object.assign(new Error(`${label} HTTP ${response.status}${wait ? `，请在 ${wait} 秒后重试` : ''}`), { code: `HTTP_${response.status}` });
   }
   try {
     return await response.json();

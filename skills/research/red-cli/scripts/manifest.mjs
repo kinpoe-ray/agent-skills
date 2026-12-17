@@ -120,6 +120,36 @@ export function selectNotes({ records, author }, ids, dryRun = false) {
   return selected;
 }
 
+export function linkState(link) {
+  if (shortHosts.includes(link.hostname)) return 'short';
+  return link.searchParams.has('xsec_token') ? 'full' : 'canonical';
+}
+
+export function precheckLines(entries) {
+  const groups = { full: [], canonical: [], short: [] };
+  const suffix = { full: '已提供完整链接', canonical: '仅规范网址，可能需补链' };
+  const lines = entries.map(({ id, url }) => {
+    const state = linkState(url);
+    groups[state].push(id ?? url.origin + url.pathname);
+    // The query string is never printed; the suffix only says that a token exists.
+    const text = state === 'short' ? (id ? `清单短链，预期笔记 ${id}` : '短链，离线无法判断是否为笔记；保存时展开') : suffix[state];
+    return `${url.origin}${url.pathname} （${text}）`;
+  });
+  const names = group => group.length ? group.join('、') : '无';
+  lines.push(`链接预检（离线）：已提供完整链接 ${groups.full.length}，仅规范网址，可能需补链 ${groups.canonical.length}，短链待展开 ${groups.short.length}。未检查链接是否仍有效。`);
+  lines.push(`可能需补链：${names(groups.canonical)}`);
+  if (groups.short.length) lines.push(`短链待展开：${names(groups.short)}`);
+  return lines;
+}
+
+export function attachLinks(selected, urls) {
+  for (const url of urls) {
+    const record = selected.get(noteId(url));
+    if (record && url.searchParams.has('xsec_token')) record.link = url;
+  }
+  return selected;
+}
+
 export function authorConflict(found, expected) {
   return found?.authorId !== undefined && (!found.authorId || (expected !== undefined && expected !== found.authorId));
 }
@@ -143,4 +173,25 @@ export function inventory({ records, author, count, repeats = 0, pages, reason, 
     duplicates: repeats + count - notes.length, archive_counts: counts, ...(failures?.length ? { failures } : {}),
     ...(unread ? { unread } : {}), notes
   };
+}
+
+const scan = ({ records, complete, stop_reason, pages }) =>
+  ({ count: records.size, complete, stop_reason: stop_reason ?? null, pages: pages ?? null });
+
+export function diffNotes({ previous, current }, lookup, deferred) {
+  const currentIds = new Set(current.records.keys());
+  const diff = {
+    previous: previous && scan(previous), current: scan(current), existing: 0, preview: [], conflict: [], deferred: [],
+    unseen: previous ? [...previous.records.keys()].filter(key => !currentIds.has(key)) : []
+  };
+  const records = new Map();
+  for (const { note_id, archive } of inventory(current, lookup).notes) {
+    if (archive === 'conflict') diff.conflict.push(note_id);
+    else if (archive === 'preview') diff.preview.push(note_id);
+    else if (archive === 'existing') diff.existing++;
+    else if (deferred.has(note_id)) diff.deferred.push(note_id);
+    else records.set(note_id, current.records.get(note_id));
+  }
+  return { ...inventory({ records, author: current.author, count: records.size, pages: current.pages,
+    reason: current.complete ? 'end' : current.stop_reason }, lookup), diff };
 }

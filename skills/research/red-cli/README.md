@@ -76,8 +76,19 @@ node red-cli save --manifest checked.json --id 111111111111111111111111 --dry-ru
 node red-cli save --manifest checked.json --id 111111111111111111111111 --target local --dir "<目录绝对路径>"
 ```
 
+`--dry-run` 不联网。每条链接后面标出它的状态：`（已提供完整链接）` 或 `（仅规范网址，可能需补链）`，清单里的短链仍是 `（清单短链，预期笔记 <ID>）`。末尾先汇总三类数量，再在 `可能需补链：` 后列出只有规范网址的 ID，没有时写 `无`；有短链时多一行 `短链待展开：`。预检只看地址里有没有 `xsec_token`，不检查链接是否仍有效，也不输出参数值。
+
 - 清单保留规范网址和无参数的分享短链，不存 `xsec_token`。如果输入是带参数的完整链接，保存时加 `--links links.txt`，只为已选 ID 在内存中补回原始参数。请妥善保管原始文案及清单。裸链接失效时，可提供新分享链接或用 `--html` 导入一篇已打开的网页。
 - 正式保存需要预期作者，缺少时先核对再用 `--user` 指定。网页必须确认笔记和作者 ID；只拿到网页摘要或身份不符时不写入。发现本地作者冲突时，本地或双目标保存会跳过该条，先人工核对。
+
+**文案自带完整链接时，盘点和保存可以一次完成。** 在 `profile --links` 上加 `--save`，同一个进程先盘点，再把本次读到的完整链接交给已选 ID 的匿名保存。完整链接只留在本次内存里，不必为补链保留原始文案，清单、日志和 Markdown 仍不含 `xsec_token`。
+
+```sh
+node red-cli profile --links links.txt --save --all --dry-run --target local --dir "<目录绝对路径>"
+node red-cli profile --links links.txt --save --id 111111111111111111111111 --out checked.json --target local --dir "<目录绝对路径>"
+```
+
+`--save` 必须配合 `--links`，并用 `--id`（可重复）或 `--all` 选定范围。它接受 `--dry-run`、`--out <新文件>`、`--complete-preview` 和保存目标参数（`--target local|notion|both`、`--dir`、`--database`），不使用登录会话。加 `--save` 后终端打印盘点摘要和链接预检，不再输出 JSON；清单只在给了 `--out` 时写入。任一条链接读取失败或未读时，命令非零退出，不保存任何笔记。保存阶段仍会重新读取所选笔记的网页并核对作者。
 
 ## 可选的作者主页盘点
 
@@ -141,7 +152,7 @@ node red-cli setup --target both --dir "<文件夹或仓库绝对路径>"
 
 ## 本地存放规则
 
-在已有 `Clippings/` 的 Obsidian 库中，脚本默认按标题保存 Markdown，使用 `[[Clippings]]` 分类、作者双链、来源、剪藏日期、发布日期和主题列表。每篇的媒体集中在附件目录的独立子目录里，正文使用相对链接。附件路径优先取自 Obsidian 设置，其次采用已有的 `Attachments/`。普通文件夹缺少规则时沿用 `XHS/年份/保存日期-标题-笔记ID/note.md`。
+在已有 `Clippings/` 的 Obsidian 库中，脚本默认按标题保存 Markdown，使用 `[[Clippings]]` 分类、作者双链、来源、剪藏日期、发布日期和主题列表。每篇的媒体集中在附件目录的独立子目录里，正文使用相对链接。附件路径优先取自 Obsidian 设置，其次采用已有的 `Attachments/`。普通文件夹缺少规则时沿用 `XHS/年份/保存日期-标题-笔记ID/note.md`。附件目录重命名遇到 Windows 临时占用时会短暂重试，不会重新下载媒体。
 
 如果你的库把外部文章归入「资料/剪藏」，图片放在「素材」，可用以下命令记住偏好。
 
@@ -155,6 +166,8 @@ node red-cli setup --target local --dir "<库的绝对路径>" --notes "资料/�
 
 把分享文案放在 UTF-8 文件中，或通过标准输入传递。预览只在本机提取并初步去重。保存时会访问小红书，短链接展开后按笔记 ID 再去重。
 
+预览会在每条链接后标出 `（已提供完整链接）` 或 `（仅规范网址，可能需补链）`，短链标 `（短链，离线无法判断是否为笔记；保存时展开）`，末尾汇总三类数量并列出可能需补链的 ID。预览不联网，只说明输入里是否带 `xsec_token`，不检查链接是否仍有效。标为仅规范网址的笔记保存时可能失败，届时请提供 App 里重新分享的完整链接。
+
 ```sh
 node red-cli save --file links.txt --dry-run
 node red-cli save --file links.txt
@@ -167,6 +180,74 @@ node red-cli save --file links.txt
 ## 配置文件
 
 Windows 使用 `%APPDATA%\kpr-xhs-saver`，macOS 和 Linux 默认使用 `~/.config/kpr-xhs-saver`，也支持 `XDG_CONFIG_HOME`。`config.json` 记住目标，`.env` 用于云端凭据。设置 `KPR_XHS_HOME` 可指定独立配置目录。分享安装包时只分发原始代码和空白模板。
+
+## 按作者增量归档
+
+第一次把一位作者本次可见的笔记全部存下，以后只补本地没有的。`diff` 完全离线，不访问主页，也不读取登录会话。
+
+1. 先得到本次清单：导入 JSON、用 `--links` 核对分享文案，或走[单独授权的主页盘点](#可选的作者主页盘点)。盘点按约定范围读完，不因为第一篇已归档的置顶笔记而提前停止。
+2. 运行 `diff`，用 `--previous` 指向上一轮的清单。第一次全量时省略它。
+3. 用 `save --manifest` 保存 `diff` 生成的清单。
+
+```sh
+node red-cli diff --current new.json --previous old.json --out todo.json --target local --dir "<目录绝对路径>"
+node red-cli save --manifest todo.json --all --target local --dir "<目录绝对路径>"
+```
+
+`diff` 只按笔记 ID 核对，标题改了也算同一篇。本次清单里的每个 ID 只归入一类：
+
+| 类别 | 含义 | 写入 `todo.json` 的 `notes` |
+|---|---|---|
+| 待保存 | 本地没有，也没有暂缓 | 是 |
+| 已有 | 本地已有完整归档 | 否 |
+| 仅预览 | 本地只有网页预览 | 否 |
+| 作者冲突 | 本地笔记的作者 ID 无法确认或不符 | 否 |
+| 暂缓 | 已标记暂缓 | 否 |
+
+终端每个类别打印一行，数量和 ID 同时记在 `todo.json` 的 `diff` 字段。`todo.json` 是标准清单，直接交给 `save --manifest` 即可，里面没有分享链接的参数。增量只减少下载，本地参数与保存时保持一致。
+
+两份清单必须属于同一作者。作者取自 `--user` 或清单自带的作者字段。清单没带作者 ID 时，`diff` 会退出并提示补上 `--user`。
+
+**暂缓与恢复。** 明确决定先不处理的笔记按作者和笔记 ID 记录，重复执行结果不变。
+
+```sh
+node red-cli defer --user <作者ID或主页> --id <笔记ID> [--id <笔记ID> ...]
+node red-cli undefer --user <作者ID或主页> --id <笔记ID> [--id <笔记ID> ...]
+```
+
+标记是[用户配置目录](#配置文件)下的空文件 `deferred/<作者ID>/<笔记ID>`，不含标题或链接。`diff` 把暂缓的笔记归入「暂缓」。`save --manifest <清单> --all` 同样跳过它们，并在数量后注明 `（暂缓 N 条未选）`；`--dry-run` 还会列出这些 ID。显式指定 `--id` 时不做过滤。
+
+**本次未见。** 提供 `--previous` 时，`diff` 列出上次清单有而本次清单没有的 ID，终端显示为「本次未见」。这只是标记，不代表笔记已删除，`diff` 不删除任何本地文件。本次清单没有到末页时，还没读到的笔记也会出现在这里，先看 `complete` 和 `stop_reason`。
+
+> /red-cli 用 new.json 对照上次的 old.json 核对本地归档，列出这次要补的笔记，先不保存。
+
+> $red-cli 这位作者先全量存到本地，之前暂缓的三篇先不动。
+
+## 批量保存的逐条记录
+
+终端汇总只给出每个目标的总数。批次较大、中途停止或被打断时，加 `--report "<新文件.jsonl>"`，脚本会为每篇笔记的每个保存目标追加一行 JSON。事后核对或重试以这个文件为准，不必解析终端文字。终端输出与不加时相同。
+
+```sh
+node red-cli save --manifest checked.json --all --target local --dir "<目录绝对路径>" --report run-1.jsonl
+```
+
+文件只能是新路径，已有的文件会被拒绝。它不能与 `--dry-run` 同用。每一行是一个 JSON 对象，依次是：
+
+```json
+{"type":"start","version":1,"index_total":132,"targets":["local"]}
+{"type":"item","index":7,"note_id":"<笔记ID>","target":"local","status":"failed","stage":"rename_attachments","code":"EPERM"}
+{"type":"summary","stop_reason":"completed","counts":{"local":{"saved":1,"completed":0,"existing":0,"preview":0,"failed":1,"unprocessed":0}}}
+```
+
+- `item` 行对应一篇笔记的一个保存目标，`index` 与终端的 `[序号/总数]` 一致。本地和 Notion 分别记录，双目标时一篇笔记有两行。终端作为重复输入跳过的条目没有记录。因停止而未处理的条目按输入顺序逐条列出。
+- `status` 是 `saved`（新增）、`completed`（补全预览）、`existing`（已有归档）、`preview`（只存到网页预览）、`failed` 或 `unprocessed`（遇到登录、验证或访问限制后没有处理）。
+- 只有 `failed` 行带 `stage` 和 `code`。`stage` 是停下的步骤：`resolve_link`（展开短链）、`check_archive`（查找已有归档）、`author_conflict`（本地作者与清单不符）、`fetch_note`（读取网页）、`verify_note`（网页与清单核对）、`save_note`（写入保存目标）、`download_attachments`（下载图片或视频）、`rename_attachments`（重命名附件目录）、`write_note`（写入 Markdown 文件）。
+- `code` 是稳定的错误码，例如 `EPERM`、`TIMEOUT`、`ACCESS_LIMITED`、`AUTHOR_MISMATCH`。错误本身没有可用代码时为 `ERROR`。记录不含报错原文。
+- 短链在解析出笔记 ID 之前失败时，`note_id` 为 `null`。
+- 末行 `summary` 的 `stop_reason` 是 `completed` 或让批次停止的错误码。`counts` 按目标统计，其中 `saved` 与 `preview` 之和等于终端的「新增」。缺少 `summary` 行说明这次运行没有跑到结束，没有最终结果的笔记要先对照实际归档，再决定是否重试。
+- 记录只有序号、笔记 ID、保存目标、状态、步骤和错误码，不含分享参数、登录会话或原始响应。
+
+重试时仍提交原输入，并换一个新的 `--report` 文件。已有归档会被跳过，两份记录合起来可以看出每一篇的最终结果。
 
 ## 贡献与测试
 

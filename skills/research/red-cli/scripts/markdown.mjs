@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { download } from './note.mjs';
-import { localLayout, subfolder } from './config.mjs';
+import { loadConfig, localLayout, subfolder } from './config.mjs';
 
 function safeName(value, limit = 48) {
   const safe = value.replace(/[<>:"/\\|?*\p{Cc}#^[\]]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -120,6 +121,13 @@ export function findLocal(config, id) {
   }
 }
 
+// Checked up front so a caller fails before it reads a list or requests a page.
+export function localLookup(values) {
+  const config = { ...loadConfig({ ...values, target: 'local' }), completePreview: true };
+  localLayout(config);
+  return { config, lookup: key => findLocal(config, key) };
+}
+
 function pathsFor(layout, note, found) {
   const title = safeName(note.title);
   const date = localDate(note.saved);
@@ -164,6 +172,28 @@ function completeLocal(found, note, files, layout) {
   }
 }
 
+const transientRenameErrors = new Set(['EPERM', 'EBUSY']);
+
+async function renameFolder(temp, target) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (fs.existsSync(target)) {
+      throw Object.assign(new Error('同名目录已出现，请检查已有附件'), { code: 'EEXIST', stage: 'rename_attachments' });
+    }
+    try {
+      fs.renameSync(temp, target);
+      return;
+    } catch (error) {
+      if (fs.existsSync(target)) {
+        throw Object.assign(new Error('同名目录已出现，请检查已有附件'), { code: 'EEXIST', stage: 'rename_attachments' });
+      }
+      if (!transientRenameErrors.has(error.code) || attempt === 4) {
+        throw Object.assign(error, { stage: 'rename_attachments' });
+      }
+      await delay(100 * 2 ** attempt);
+    }
+  }
+}
+
 export async function saveLocal(config, note, found) {
   if (found?.authorId !== undefined && (!found.authorId || found.authorId !== note.authorId)) {
     throw new Error('原预览的作者 ID 无法确认或与网页不符');
@@ -182,6 +212,7 @@ export async function saveLocal(config, note, found) {
   fs.mkdirSync(parent, { recursive: true });
   const temp = fs.mkdtempSync(path.join(parent, '.kpr-'));
   let moved = false;
+  let stage = 'download_attachments';
   try {
     const files = [];
     for (const item of note.media) {
@@ -191,8 +222,9 @@ export async function saveLocal(config, note, found) {
       if (!fs.statSync(file).size) throw new Error(`${filename} 内容为空`);
       files.push(path.relative(path.dirname(location), path.join(target, filename)));
     }
+    stage = 'write_note';
     if (!layout.flat && !found) fs.writeFileSync(path.join(temp, 'note.md'), markdown(note, files, layout));
-    fs.renameSync(temp, target);
+    await renameFolder(temp, target);
     moved = true;
     if (found) return completeLocal(found, note, files, layout);
     if (layout.flat) {
@@ -202,6 +234,6 @@ export async function saveLocal(config, note, found) {
     return { status: 'saved', location };
   } catch (error) {
     fs.rmSync(moved ? target : temp, { recursive: true, force: true });
-    throw error;
+    throw Object.assign(error, { stage: error.stage ?? stage });
   }
 }

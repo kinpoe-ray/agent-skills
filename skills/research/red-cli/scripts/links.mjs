@@ -14,7 +14,7 @@ export const failureText = {
 // Logged-out reading of the notes a user chose by pasting share links. This is never a profile listing.
 export async function readLinks(text, user, pause = () => delay(3000)) {
   const { count, urls } = extract(text);
-  const notes = [], failures = [];
+  const notes = [], failures = [], links = new Map();
   for (const [index, url] of urls.entries()) {
     if (index) await pause();
     const shown = url.origin + url.pathname;
@@ -28,6 +28,7 @@ export async function readLinks(text, user, pause = () => delay(3000)) {
       } else {
         notes.push({ id: note.id, author_id: note.authorId, title: note.title, url: note.url, share: note.shareURL,
           type: note.media.some(item => item.type === 'video') ? 'video' : 'normal' });
+        if (!links.has(note.id) || url.searchParams.has('xsec_token')) links.set(note.id, url);
       }
     } catch (error) {
       // Page and network errors may quote private query strings: keep only their category.
@@ -35,9 +36,9 @@ export async function readLinks(text, user, pause = () => delay(3000)) {
       failures.push({ index: index + 1, url: shown, reason });
       // Sign-in or a security check ends the run; links after it are reported as unread.
       if (accessBlocked(error)) {
-        return { count, notes, failures, unread: urls.length - index - 1 };
+        return { count, notes, failures, unread: urls.length - index - 1, links };
       }
     }
   }
-  return { count, notes, failures, unread: 0 };
+  return { count, notes, failures, unread: 0, links };
 }

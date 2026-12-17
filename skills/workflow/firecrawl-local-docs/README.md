@@ -35,7 +35,7 @@ npx skills add kinpoe-ray/agent-skills --skill firecrawl-local-docs
 | 输入 | 结果里可以回查什么 |
 | --- | --- |
 | 授权网页或文档下载链接 | 原始链接和提取状态。使用 Firecrawl Local，关闭 Firecrawl 云端回退。 |
-| 本地 PDF | 每页的文字层。扫描页可选本地 OCR；缺页会标明。 |
+| 本地 PDF | 每页的文字层。扫描页可选本地 OCR；含图片或批注的页面会提示核对。需要提取图片时加 `--pdf-images`。 |
 | `.docx`、`.xlsx`、`.pptx` | Word 段落和表格、Excel 工作表与单元格、PPT 幻灯片和对象。旧 `.doc`、`.xls`、`.ppt` 需先另存为新格式。 |
 | UTF-8 文本或 Markdown | 正文和原件引用。 |
 
@@ -49,9 +49,10 @@ npx skills add kinpoe-ray/agent-skills --skill firecrawl-local-docs
 
 ```sh
 python examples/make_pdf.py 21 examples/fixtures
-python skills/firecrawl-local-docs/scripts/extract.py examples/fixtures/exchange.pdf --source-id demo-exchange --original examples/fixtures/exchange.pdf --output demo-exchange.md
+python scripts/extract.py examples/fixtures/exchange.pdf --source-id demo-exchange --original examples/fixtures/exchange.pdf --output demo-exchange.md
+python scripts/extract.py examples/fixtures/mixed-map.pdf --source-id demo-map --original examples/fixtures/mixed-map.pdf --output demo-map.md --pdf-images
 ```
 
-打开 `demo-exchange.md`，可以看到原件引用和第 1 页的「签收后 21 天内可申请换货」。同目录生成的 `scan.pdf` 可用于比较 OCR 开关。Office 附件可用 `examples/make_office.py` 生成；`examples/service.html` 是单页网页抓取样例。
+打开 `demo-exchange.md`，可以看到原件引用和第 1 页的「签收后 21 天内可申请换货」。混排 PDF 默认只提取文字层。含图片或批注时会返回 2，并在 Markdown 中列出需要核对的页码；一页铺满整页图片且文字层不少于 80 个非空白字符时，视为可搜索扫描件，不再提示。加 `--pdf-images` 会把图片和整页预览写入与 Markdown 同名的 `.assets` 文件夹，批注以引用块写入 Markdown。图片文字需要本地 `rapidocr-onnxruntime`。同目录生成的 `scan.pdf` 可用于比较 OCR 开关。Office 附件可用 `examples/make_office.py` 生成；`examples/service.html` 是单页网页抓取样例。
 
 [skills.sh 安装页](https://skills.sh/kinpoe-ray/agent-skills/firecrawl-local-docs) · [完整 Skill 说明](SKILL.md)
