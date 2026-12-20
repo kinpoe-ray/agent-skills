@@ -53,6 +53,6 @@ python scripts/extract.py examples/fixtures/exchange.pdf --source-id demo-exchan
 python scripts/extract.py examples/fixtures/mixed-map.pdf --source-id demo-map --original examples/fixtures/mixed-map.pdf --output demo-map.md --pdf-images
 ```
 
-打开 `demo-exchange.md`，可以看到原件引用和第 1 页的「签收后 21 天内可申请换货」。混排 PDF 默认只提取文字层。含图片或批注时会返回 2，并在 Markdown 中列出需要核对的页码；一页铺满整页图片且文字层不少于 80 个非空白字符时，视为可搜索扫描件，不再提示。加 `--pdf-images` 会把图片和整页预览写入与 Markdown 同名的 `.assets` 文件夹，批注以引用块写入 Markdown。图片文字需要本地 `rapidocr-onnxruntime`。同目录生成的 `scan.pdf` 可用于比较 OCR 开关。Office 附件可用 `examples/make_office.py` 生成；`examples/service.html` 是单页网页抓取样例。
+打开 `demo-exchange.md`，可以看到原件引用和第 1 页的「签收后 21 天内可申请换货」。混排 PDF 默认只提取文字层。含图片或带文字的批注时会返回 2，并在 Markdown 中列出需要核对的页码。以下图片视为装饰，不提示也不导出：占页面面积不超过 1% 的图片（同样大小的内容小图也会被略过），以及在两页以上重复出现、不超过 4% 的同一张图（如页眉 logo）。可搜索扫描件（整页图片加不少于 80 个非空白字符的不可见文字层）也不提示。加 `--pdf-images` 会把图片和整页预览写入与 Markdown 同名的 `.assets` 文件夹，批注以引用块写入 Markdown，页面有批注时附整页预览（表单字段不算批注）。只有矢量线条的流程图、图表没有位图，不提示也不导出。图片文字需要本地 `rapidocr-onnxruntime`。同目录生成的 `scan.pdf` 可用于比较 OCR 开关。Office 附件可用 `examples/make_office.py` 生成；`examples/service.html` 是单页网页抓取样例。
 
 [skills.sh 安装页](https://skills.sh/kinpoe-ray/agent-skills/firecrawl-local-docs) · [完整 Skill 说明](SKILL.md)

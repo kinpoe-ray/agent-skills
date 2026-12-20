@@ -1,12 +1,17 @@
 """Read PDF pages and render their Markdown."""
 
+import hashlib
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 TEXT_METHOD = '文字层'
 OCR_METHOD = '本地 OCR，引用前请核对原页'
+DECORATIVE_SHARE = 0.01
+REPEATED_SHARE = 0.04
+INVISIBLE_TEXT = 3
 
 
 def _page_ranges(numbers: List[int]) -> str:
@@ -71,21 +76,52 @@ class PdfDoc:
     reviews: List[Review] = field(default_factory=list)
 
 
-def _figures(page, number: int) -> List[Figure]:
-    infos = sorted(page.get_image_info(xrefs=True), key=lambda info: (info['bbox'][1], info['bbox'][0]))
-    return [Figure(number, ordinal, tuple(float(value) for value in info['bbox'])) for ordinal, info in enumerate(infos, 1)]
+def _area(box) -> float:
+    return (box[2] - box[0]) * (box[3] - box[1])
 
 
-def _notes(page, number: int) -> List[Note]:
-    notes = []
+def _identities(document, placements) -> List[List[Optional[str]]]:
+    cache, identities = {}, []
+    for page, infos in zip(document, placements):
+        largest = page.rect.width * page.rect.height * REPEATED_SHARE
+        row = []
+        for info in infos:
+            xref = info['xref']
+            if xref <= 0 or _area(info['bbox']) > largest:
+                row.append(None)
+                continue
+            if xref not in cache:
+                cache[xref] = hashlib.md5(document.xref_stream_raw(xref), usedforsecurity=False).hexdigest()
+            row.append(cache[xref])
+        identities.append(row)
+    return identities
+
+
+def _repeated_identities(identities) -> Set[str]:
+    pages = [{identity for identity in row if identity} for row in identities]
+    return {identity for identity, count in Counter(identity for row in pages for identity in row).items() if count > 1}
+
+
+def _figures(infos, identities, page, number: int, repeated) -> List[Figure]:
+    limit = page.rect.width * page.rect.height
+    content = [info for info, identity in zip(infos, identities)
+               if _area(info['bbox']) > limit * (REPEATED_SHARE if identity in repeated else DECORATIVE_SHARE)]
+    content.sort(key=lambda info: (info['bbox'][1], info['bbox'][0]))
+    return [Figure(number, ordinal, tuple(float(value) for value in info['bbox'])) for ordinal, info in enumerate(content, 1)]
+
+
+def _notes(page, number: int) -> Tuple[List[Note], bool]:
+    notes, marked = [], False
     annotation = page.first_annot
     while annotation:
         subtype = annotation.type[1]
-        info = annotation.info
-        if subtype not in {'Popup', 'Link'} and (info.get('title') or info.get('content')):
-            notes.append(Note(number, subtype, str(info.get('title') or ''), str(info.get('content') or '')))
+        if subtype not in {'Popup', 'Link'}:
+            marked = True
+            info = annotation.info
+            if info.get('title') or info.get('content'):
+                notes.append(Note(number, subtype, str(info.get('title') or ''), str(info.get('content') or '')))
         annotation = annotation.next
-    return notes
+    return notes, marked
 
 
 def _render_figure(page, figure, pymupdf) -> bytes:
@@ -100,14 +136,19 @@ def _render_preview(page, pymupdf) -> bytes:
 
 
 def _covers_page(figure, page) -> bool:
-    box, rect = figure.box, page.rect
-    return (box[2] - box[0]) * (box[3] - box[1]) >= rect.width * rect.height * 0.9
+    return _area(figure.box) >= page.rect.width * page.rect.height * 0.9
 
 
-def _is_searchable_scan(figures, page, body: str) -> bool:
-    return bool(figures) and any(_covers_page(figure, page) for figure in figures) and sum(
-        not character.isspace() for character in body
-    ) >= 80
+def _invisible_characters(page) -> int:
+    return sum(
+        not chr(character[0]).isspace()
+        for span in page.get_texttrace() if span['type'] == INVISIBLE_TEXT or not span['opacity']
+        for character in span['chars']
+    )
+
+
+def _is_searchable_scan(figures, page) -> bool:
+    return any(_covers_page(figure, page) for figure in figures) and _invisible_characters(page) >= 80
 
 
 def read(blob: bytes, pictures: bool, ocr: Optional[Callable[[bytes], List[str]]]) -> PdfDoc:
@@ -120,9 +161,13 @@ def read(blob: bytes, pictures: bool, ocr: Optional[Callable[[bytes], List[str]]
     with pymupdf.open(stream=blob, filetype='pdf') as document:
         if document.needs_pass:
             raise ValueError('PDF 已加密，需提供可读取的授权副本')
+        placements = [page.get_image_info(xrefs=True) for page in document]
+        identities = _identities(document, placements)
+        repeated = _repeated_identities(identities)
         for number, page in enumerate(document, 1):
             page_reviews = []
-            figures, notes = _figures(page, number), _notes(page, number)
+            figures = _figures(placements[number - 1], identities[number - 1], page, number, repeated)
+            notes, marked = _notes(page, number)
             try:
                 body = page.get_text(sort=True).strip()
                 method = TEXT_METHOD
@@ -137,7 +182,7 @@ def read(blob: bytes, pictures: bool, ocr: Optional[Callable[[bytes], List[str]]
             except Exception as exc:
                 page_reviews.append(Review(number, 'text-unread', f'第 {number} 页：{exc}'))
                 method, body = '缺页', '正文未提取。'
-            searchable_scan = method == TEXT_METHOD and _is_searchable_scan(figures, page, body)
+            searchable_scan = method == TEXT_METHOD and _is_searchable_scan(figures, page)
             if not pictures and method == TEXT_METHOD and (notes or (figures and not searchable_scan)):
                 unread.append(number)
             if pictures and searchable_scan:
@@ -158,7 +203,7 @@ def read(blob: bytes, pictures: bool, ocr: Optional[Callable[[bytes], List[str]]
                     except Exception:
                         ocr_failed = True
                         unrecognized += 1
-                if (figures or notes) and not any(_covers_page(figure, page) for figure in figures):
+                if marked or (figures and not any(_covers_page(figure, page) for figure in figures)):
                     preview = Preview(number, f'page-{number:03d}-preview.png', _render_preview(page, pymupdf))
                 if figures and method == TEXT_METHOD:
                     method += ' + 图片'
