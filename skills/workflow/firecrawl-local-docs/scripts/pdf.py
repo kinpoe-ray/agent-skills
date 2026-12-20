@@ -12,6 +12,8 @@ OCR_METHOD = '本地 OCR，引用前请核对原页'
 DECORATIVE_SHARE = 0.01
 REPEATED_SHARE = 0.04
 INVISIBLE_TEXT = 3
+# ColorSpace, Mask and SMask are often stored as separate objects, so their numbers differ between equal copies.
+APPEARANCE = ('BitsPerComponent', 'Decode', 'DecodeParms', 'Height', 'ImageMask', 'Width')
 
 
 def _page_ranges(numbers: List[int]) -> str:
@@ -91,7 +93,9 @@ def _identities(document, placements) -> List[List[Optional[str]]]:
                 row.append(None)
                 continue
             if xref not in cache:
-                cache[xref] = hashlib.md5(document.xref_stream_raw(xref), usedforsecurity=False).hexdigest()
+                digest = hashlib.md5(document.xref_stream_raw(xref), usedforsecurity=False)
+                digest.update(repr([document.xref_get_key(xref, key) for key in APPEARANCE]).encode())
+                cache[xref] = digest.hexdigest()
             row.append(cache[xref])
         identities.append(row)
     return identities
