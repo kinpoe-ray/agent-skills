@@ -29,6 +29,14 @@ disable-model-invocation: true
 
 从 Skill 目录运行 Python 标准库脚本 `scripts/wiki_root.py`。仅本地：`python scripts/wiki_root.py local --root <目录> --template A`（A/B/C 三选一）。对已有未托管目录先读取并预览合并；保留自有文件与现有模板。首次将业务原件放进根下的 `Raw/待整理/`，在 `Wiki/` 对应栏目写主题，再更新根索引和日志。
 
+扫描已有本地资料时运行 `python scripts/scan.py --vault <目录>`。扫描器只读用户资料目录，将来源清单写入 `<目录>/_llm-system/registry/manifest.json`，将事件报告写入 `<目录>/_llm-system/logs/scan-report.json`。移动和重命名保留 `source_id`，内容修改创建新版本，复制文件进入待审核事件。扫描器不移动、重命名、删除或覆盖用户原件。
+
+解析已扫描的来源时运行 `python scripts/parse.py --vault <目录> --source-id <source_id>`。UTF-8 文本由内置适配器处理。DOCX、XLSX、PPTX 和 PDF 由 Firecrawl Local Docs 的 `extract.py` 适配器处理。解析结果和 `artifact.json` 保存在 `_llm-system/artifacts/<source_id>/<version_id>/`。解析失败不会更新 manifest；已有产物内容被修改时拒绝覆盖。
+
+生成 Wiki 草稿时运行 `python scripts/compile.py --vault <目录>`。草稿写入 `<目录>/_llm-wiki/generated/`。每篇来源页列出 `source_id`、`version_id`、原件哈希、解析产物路径和原文摘录，不新增结论。说法不一致的资料并列保留原文，由用户判断。未解析、解析失败和带警告的来源列入 `review.md`。编译整体替换 `generated/`，不改动 `_llm-wiki/curated/`。`generated/` 缺少生成标记时停止并报告，不覆盖。
+
+审核队列使用 `python scripts/review.py refresh|list|resolve|add --vault <目录>`。未处理的 `open` 和 `deferred` 项会阻止发布。Multica 发布先用 `python scripts/publish.py preview --vault <目录> --workspace-id <ID>`，只有用户明确确认后才加 `publish --confirm`。默认命令不调用 Multica；发布失败不修改本地文件。发布把页面间的链接换成 Multica 文档引用，内容未变的页面不重写。线上被手工改过的页面会阻止覆盖并报错，先核对差异再决定。
+
 Docs 加本地：先明确工作区、用户授权导出的范围及本地读者。若授权整个可读 Docs 树，使用 `python scripts/wiki_root.py mirror --root <目录> --workspace-id <ID> --docs-url <工作区的Docs首页URL>`。同一根下保留 Docs 文件夹和空文件夹、页名与相对路径，页面存为 Markdown，`.wiki-mirror.json` 保存版本与指纹。镜像直接复现在线已有结构。新库的根文件在主库按已选模板创建。同步方向 Docs → 本地；本地独立改动需先核对，写入端为 Docs。若只授权了部分集合，使用维护约定登记的限定范围导出工具。既有项目的副本位置和清单协议照旧沿用，迁移前先核对差异。初次配置或更新后执行同步，不宣称后台监听。
 
 ## 沿用已有 LLM Wiki 目录

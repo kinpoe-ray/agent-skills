@@ -34,6 +34,7 @@ For **Manual only** skills, start your request with `/skill-name` in Claude Code
 | [`red-cli`](skills/research/red-cli/SKILL.md) | Manual only | Compare Xiaohongshu (RedNote) links or a JSON list with local archives, then save selected posts and media to Markdown, Obsidian or Notion. Profile listing requires separate session consent. Includes official component checks and a creator beta for mini tools and interactive Skill publishing. | [Setup](skills/research/red-cli/README.md) | MIT |
 | [`skills-monorepo-init`](skills/workflow/skills-monorepo-init/SKILL.md) | Manual only | Set up a skills repository or connect another device. Optional Home Repo handoff (beta) checks the destination without authorizing installation. | [Setup](skills/workflow/skills-monorepo-init/README.md) | MIT |
 | [`transcribe-any`](skills/workflow/transcribe-any/SKILL.md) | Auto or manual | Transcribing local audio and video to text, offline with Cohere Transcribe 2.0 Nano or through other backends. | [Setup](skills/workflow/transcribe-any/README.md) | MIT |
+| [`wechat-channels-download`](skills/core/wechat-channels-download/SKILL.md) | Auto or manual | Downloading a WeChat Channels share link as a checked local MP4, through a local Yuanbao login or a no-login fallback. | [Setup](skills/core/wechat-channels-download/README.md) | MIT |
 
 > **Note for existing users:** The earlier standalone repositories ([`firecrawl-local-docs`](https://github.com/kinpoe-ray/firecrawl-local-docs), [`llm-wiki-maintainer`](https://github.com/kinpoe-ray/llm-wiki-maintainer), [`skills-monorepo-init`](https://github.com/kinpoe-ray/skills-monorepo-init), and [`transcribe-any`](https://github.com/kinpoe-ray/transcribe-any)) have been archived and no longer receive updates. Existing local installations keep working; reinstall from `kinpoe-ray/agent-skills` to receive future updates.
 
@@ -65,6 +66,7 @@ npx skills add kinpoe-ray/agent-skills --skill <技能名>
 | [`red-cli`](skills/research/red-cli/SKILL.md) | 仅手动 | 核对小红书分享链接或 JSON 清单与本地归档，按笔记 ID 选择保存图文和视频到 Markdown、Obsidian 或 Notion。作者主页盘点需单独授权。另有官方组件检查与创作者 Beta，支持小工具构建与送审、交互发布 Skill。 | [安装与使用](skills/research/red-cli/README.md) | MIT |
 | [`skills-monorepo-init`](skills/workflow/skills-monorepo-init/SKILL.md) | 仅手动 | 新建技能仓库或接入已有仓库。可选的 Home Repo 联动（Beta）只核对接入方式和位置，不授权安装。 | [安装与使用](skills/workflow/skills-monorepo-init/README.md) | MIT |
 | [`transcribe-any`](skills/workflow/transcribe-any/SKILL.md) | 自动或手动 | 把本地录音和视频转成文字：可用 Cohere Transcribe 2.0 Nano 离线转写，也支持其他后端。 | [安装与使用](skills/workflow/transcribe-any/README.md) | MIT |
+| [`wechat-channels-download`](skills/core/wechat-channels-download/SKILL.md) | 自动或手动 | 把微信视频号分享链接下载成校验过的本地 MP4，优先用本机元宝登录，登录失效时走免登录兜底。 | [安装与使用](skills/core/wechat-channels-download/README.md) | MIT |
 
 > **旧仓库迁移说明：** 早先单独发布的 4 个仓库（[`firecrawl-local-docs`](https://github.com/kinpoe-ray/firecrawl-local-docs)、[`llm-wiki-maintainer`](https://github.com/kinpoe-ray/llm-wiki-maintainer)、[`skills-monorepo-init`](https://github.com/kinpoe-ray/skills-monorepo-init)、[`transcribe-any`](https://github.com/kinpoe-ray/transcribe-any)）均已归档，不再更新。之前已安装的旧版仍可继续使用；如需获取后续更新，请改从 `kinpoe-ray/agent-skills` 重新安装。
 
